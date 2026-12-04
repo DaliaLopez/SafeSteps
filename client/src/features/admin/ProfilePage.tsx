@@ -1,106 +1,66 @@
 import { useEffect, useState } from 'react';
-import { Map, Bell, Clock, CheckCircle, XCircle, User, LogOut, Activity } from 'lucide-react';
+import { Map, Bell, Clock, CheckCircle, XCircle, UserPen, LogOut, Activity } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { ProfileHeader } from '../../components/admin/profile/ProfileHeader';
-import { UserCard } from '../../components/admin/profile/UserCard';
-import { StatCard } from '../../components/admin/profile/StatCard';
-import { MenuOption } from '../../components/admin/profile/MenuOption';
-import { getLocationsService } from '../../services/accessibility.service';
-import { getApprovedReportsService, getPendingReportsService } from '../../services/admin.service';
+import { Page, PageContent, PageHeader, SectionTitle } from '../../components/ui/Page';
+import { MenuOption, StatCard, UserCard } from '../../components/ui/Profile';
+import { Button } from '../../components/ui/Button';
+import { getLocationsService } from '../../services/locations.service';
+import { getPendingReportsService, getReportsByStatusService } from '../../services/admin.service';
+import { ReportStatus } from '../../types/admin.types';
 
 export default function ProfilePage() {
     const { user, logout } = useAuth();
-
-    const [stats, setStats] = useState({
-        zonas: 0,
-        alertas: 0,
-        pendientes: 0,
-        aprobados: 0,
-        rechazados: 0
-    });
+    const [stats, setStats] = useState({ zonas: 0, alertas: 0, pendientes: 0, resueltos: 0, rechazados: 0 });
 
     useEffect(() => {
-        const fetchAdminStats = async () => {
-            try {
-                const [locations, pending, approved] = await Promise.all([
-                    getLocationsService(),
-                    getPendingReportsService(),
-                    getApprovedReportsService()
-                ]);
-
+        Promise.all([
+            getLocationsService(),
+            getPendingReportsService(),
+            getReportsByStatusService(ReportStatus.APPROVED),
+            getReportsByStatusService(ReportStatus.RESOLVED),
+            getReportsByStatusService(ReportStatus.REJECTED),
+        ])
+            .then(([locations, pending, approved, resolved, rejected]) =>
                 setStats({
                     zonas: locations.length,
                     alertas: approved.length,
                     pendientes: pending.length,
-                    aprobados: approved.length,
-                    rechazados: 0
-                });
-            } catch (error) {
-                console.error("Error cargando estadísticas:", error);
-            }
-        };
-
-        fetchAdminStats();
+                    resueltos: resolved.length,
+                    rechazados: rejected.length,
+                })
+            )
+            .catch((error) => console.error('Error cargando estadísticas:', error));
     }, []);
 
     return (
-        <div className="min-h-screen pb-10">
-            <ProfileHeader title="Perfil" />
+        <Page>
+            <PageHeader title="Perfil" backTo="/admin/dashboard" />
+            <PageContent>
+                <UserCard name={user?.name} email={user?.email} role={user?.role} />
 
-            <main className="max-w-md mx-auto px-6 space-y-6">
-                <UserCard name={user?.name} email={user?.email} role="admin" />
-
-                <section className="grid grid-cols-2 gap-3">
-                    <StatCard
-                        label="Zonas creadas"
-                        value={stats.zonas}
-                        icon={Map}
-                        colorClass="text-blue-500"
-                        bgClass="bg-blue-50"
-                    />
-                    <StatCard
-                        label="Alertas activas"
-                        value={stats.alertas}
-                        icon={Bell}
-                        colorClass="text-orange-500"
-                        bgClass="bg-orange-50"
-                    />
-                    <StatCard
-                        label="Reportes Pendientes"
-                        value={stats.pendientes}
-                        icon={Clock}
-                        colorClass="text-purple-500"
-                        bgClass="bg-purple-50"
-                    />
-                    <StatCard
-                        label="Aprobaciones"
-                        value={stats.aprobados}
-                        icon={CheckCircle}
-                        colorClass="text-green-500"
-                        bgClass="bg-green-50"
-                    />
-                    <StatCard
-                        label="Rechazos"
-                        value={stats.rechazados}
-                        icon={XCircle}
-                        colorClass="text-red-500"
-                        bgClass="bg-red-50"
-                    />
+                <section className="space-y-3">
+                    <SectionTitle>Resumen</SectionTitle>
+                    <div className="grid grid-cols-3 gap-3 stagger">
+                        <StatCard label="Zonas" value={stats.zonas} icon={Map} tone="blue" />
+                        <StatCard label="Alertas activas" value={stats.alertas} icon={Bell} tone="orange" />
+                        <StatCard label="Pendientes" value={stats.pendientes} icon={Clock} tone="purple" />
+                        <StatCard label="Resueltos" value={stats.resueltos} icon={CheckCircle} tone="green" />
+                        <StatCard label="Rechazados" value={stats.rechazados} icon={XCircle} tone="red" />
+                    </div>
                 </section>
 
-                <div className="space-y-3">
-                    <MenuOption label="Editar perfil" icon={<User size={18} />} path="/admin/profile/edit" />
-                    <MenuOption label="Actividad reciente" icon={<Activity size={18} />} path="/admin/activity" />
-                </div>
+                <section className="space-y-3">
+                    <SectionTitle>Cuenta</SectionTitle>
+                    <div className="space-y-3 stagger">
+                        <MenuOption label="Editar perfil" description="Nombre, correo y contraseña" icon={<UserPen size={20} />} path="/admin/profile/edit" />
+                        <MenuOption label="Actividad reciente" description="Reportes revisados y por revisar" icon={<Activity size={20} />} path="/admin/activity" />
+                    </div>
+                </section>
 
-                <button
-                    onClick={logout}
-                    className="w-full bg-red-500 text-white p-3 rounded-3xl font-bold flex items-center justify-center gap-3 shadow-xl shadow-red-100 active:scale-95 transition-all"
-                >
-                    <LogOut size={22} />
+                <Button variant="danger" size="lg" fullWidth icon={<LogOut size={20} />} onClick={logout}>
                     Cerrar sesión
-                </button>
-            </main>
-        </div>
+                </Button>
+            </PageContent>
+        </Page>
     );
 }

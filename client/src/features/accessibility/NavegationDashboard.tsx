@@ -1,148 +1,95 @@
 import { useEffect, useState } from 'react';
-import { CircleMarker } from 'react-leaflet';
+import { TriangleAlert, ChevronRight } from 'lucide-react';
 import { MapView } from "../../components/map/MapView";
+import { MapDashboard } from '../../components/map/MapDashboard';
+import { GpsStatusBanner } from '../../components/map/GpsStatusBanner';
 import NavbarNavegation from "../../components/accessibility/NavbarNavegation";
 import HeaderNavegation from '../../components/accessibility/HeaderNavegation';
-import { useAuth } from '../../context/AuthContext';
-import { getLocationsService } from '../../services/accessibility.service';
-import { getAlertsForAccessibilityService } from '../../services/student.service';
-import type { ReportDTO } from '../../types/admin.types';
-import { getApprovedReportsService } from '../../services/admin.service';
-import { getAccessibilitySettingsService } from '../../services/accessibility-settings.service';
 import { ReportMarkers } from '../../components/student/report/ReportMarkers';
+import type { ReportDTO } from '../../types/reports.types';
+import { getApprovedReportsService } from '../../services/admin.service';
 import { useNavigationEngine } from '../../hooks/useNavigationEngine';
-import useSupabase from '../../hooks/useSupabase';
+import { useAccessibilitySettings } from '../../hooks/useAccessibilitySettings';
+import { useActiveAlerts } from '../../hooks/useActiveAlerts';
+import { useWakeLock } from '../../hooks/useWakeLock';
+import { useLocationsContext } from '../../providers/LocationsProvider';
+import { problemLabel } from '../../utils/alertMessages';
+import { spokenDistance } from '../../utils/geo';
+import { speak } from '../../services/speech';
+import { CAMPUS_CENTER } from '../../utils/campus';
+import { cn } from '../../utils/cn';
+
+const LEVEL_TONE: Record<string, string> = {
+    high: 'bg-red-50 text-red-600',
+    medium: 'bg-orange-50 text-orange-500',
+    low: 'bg-amber-50 text-amber-500',
+};
 
 export default function NavegationDashboard() {
-    const { user } = useAuth();
-    const universityCenter: [number, number] = [3.341, -76.530];
-
-    // Marcadores de reportes aprobados en el mapa
+    const { locations } = useLocationsContext();
+    const { alerts } = useActiveAlerts();
+    const { settings } = useAccessibilitySettings();
     const [reports, setReports] = useState<ReportDTO[]>([]);
 
-    // Estados de datos cargados para alimentar el motor de voz
-    const [locations, setLocations] = useState<any[]>([]);
-    const [alerts, setAlerts] = useState<any[]>([]);
-    const [alertDistance, setAlertDistance] = useState<number>(5);
+    const engine = useNavigationEngine({ alerts, locations, settings });
 
-    const supabase = useSupabase();
+    // La pantalla debe seguir encendida: si se apaga, se detienen el GPS y la voz
+    useWakeLock(true);
 
-    // =====================================
-    // CANALES EN TIEMPO REAL (SUPABASE REALTIME)
-    // =====================================
+    // Marcadores en el mapa (se recargan cuando cambian las alertas)
     useEffect(() => {
-        const refreshData = async () => {
-            try {
-                const approvedData = await getApprovedReportsService();
-                setReports(approvedData);
+        getApprovedReportsService().then(setReports).catch(console.error);
+    }, [alerts]);
 
-                const alertsData = await getAlertsForAccessibilityService();
-                setAlerts(alertsData);
-            } catch (error) {
-                console.error("Error actualizando navegación:", error);
-            }
-        };
-
-        refreshData();
-
-        const alertsChannel = supabase
-            .channel("realtime-alerts-navigation")
-            .on("postgres_changes", { event: "*", schema: "public", table: "alerts" }, () => {
-                setTimeout(() => { refreshData(); }, 300);
-            })
-            .subscribe();
-
-        const reportsChannel = supabase
-            .channel("realtime-reports-navigation")
-            .on("postgres_changes", { event: "*", schema: "public", table: "reports" }, () => {
-                setTimeout(() => { refreshData(); }, 300);
-            })
-            .subscribe();
-
-        return () => {
-            supabase.removeChannel(alertsChannel);
-            supabase.removeChannel(reportsChannel);
-        };
-    }, [supabase]);
-
-    // =====================================
-    // CARGA INICIAL DESDE LAS APIS (AXIOS)
-    // =====================================
-    useEffect(() => {
-        const loadInitialData = async () => {
-            try {
-                if (user?.id) {
-                    const settings = await getAccessibilitySettingsService(user.id);
-                    setAlertDistance(parseInt(settings.alert_distance.split(' ')[0]) || 5);
-                }
-
-                const locationsData = await getLocationsService();
-                setLocations(locationsData);
-
-                const alertsData = await getAlertsForAccessibilityService();
-                setAlerts(alertsData);
-            } catch (error) {
-                console.error(error);
-            }
-        };
-        loadInitialData();
-    }, [user]);
-
-    // Inicializamos el motor GPS unificado
-    const { currentLocation } = useNavigationEngine(user?.id, locations, alerts, alertDistance);
-
-    const speak = (text: string, callback?: () => void) => {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = 'es-ES';
-        if (callback) utterance.onend = () => callback();
-        window.speechSynthesis.speak(utterance);
-    };
-
-    // 🌟 LIMPIO: Mensaje de bienvenida estándar que no spamea alertas lejanas al entrar
-    const repeatNavegationInfo = () => {
-        speak(
-            "Pantalla de navegación activa. El asistente de voz te guiará de forma automática a medida que camines por el campus. " +
-            "Opciones disponibles en la parte inferior: detener navegación y repetir información."
-        );
-    };
+    const repeatNavegationInfo = () => speak(engine.describeSurroundings());
 
     useEffect(() => {
-        repeatNavegationInfo();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user]);
+        speak('Navegación activa. Te avisaré cuando te acerques a un peligro.');
+    }, []);
+
+    const nearest = engine.nearestAlert;
+    const showNearest = nearest && nearest.distance <= 150;
 
     return (
-        <div className="h-screen flex flex-col overflow-hidden bg-white">
-            <div className="relative z-20 outline-none" tabIndex={0} onFocus={() => speak("Navegación activa")}>
-                <HeaderNavegation />
-            </div>
-
-            <main className="flex-1 relative z-10 -mt-16 outline-none" tabIndex={0} onFocus={() => speak("Mapa de navegación en tiempo real")}>
-                <MapView 
-                    center={currentLocation ? [currentLocation.lat, currentLocation.lng] : universityCenter} 
-                    zoom={17}
-                >
-                    <ReportMarkers reports={reports} />
-
-                    {currentLocation && (
-                        <CircleMarker
-                            center={[currentLocation.lat, currentLocation.lng]}
-                            radius={8}
-                            pathOptions={{
-                                fillColor: '#296BFF',
-                                color: 'white',
-                                weight: 2,
-                                fillOpacity: 1,
-                            }}
-                        />
+        <MapDashboard
+            header={<HeaderNavegation />}
+            overlay={
+                <>
+                    <GpsStatusBanner
+                        status={engine.status}
+                        quality={engine.quality}
+                        position={engine.position}
+                        errorMessage={engine.errorMessage}
+                        alertsPaused={engine.alertsPaused}
+                        onRetry={engine.retry}
+                    />
+                    {showNearest && (
+                        <button
+                            type="button"
+                            onClick={() => speak(engine.describeNearestAlert())}
+                            className="group flex w-full items-center gap-3 rounded-2xl border border-line bg-white px-4 py-3 text-left shadow-soft transition-all duration-200 hover:shadow-lift active:scale-[0.98] animate-scale-in"
+                            aria-label={`Peligro más cercano: ${problemLabel(nearest.alert)} a ${spokenDistance(nearest.distance)}. Toca para escuchar detalles.`}
+                        >
+                            <span className={cn('grid size-10 shrink-0 place-items-center rounded-xl', LEVEL_TONE[nearest.alert.danger_level] ?? LEVEL_TONE.medium)} aria-hidden="true">
+                                <TriangleAlert size={20} />
+                            </span>
+                            <span className="min-w-0 flex-1">
+                                <span className="block text-xs text-muted">Peligro más cercano</span>
+                                <span className="block truncate text-sm font-bold capitalize text-ink">{problemLabel(nearest.alert)}</span>
+                            </span>
+                            <span className="text-lg font-black tabular-nums text-ink">{Math.round(nearest.distance)} m</span>
+                            <ChevronRight size={18} className="text-slate-300 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                        </button>
                     )}
+                </>
+            }
+            mapLabel="Mapa de navegación en tiempo real"
+            map={
+                <MapView center={CAMPUS_CENTER} zoom={18} followMode="follow" topInset={16} bottomInset={44}>
+                    <ReportMarkers reports={reports} />
                 </MapView>
-            </main>
-
-            <div className="relative z-20">
-                <NavbarNavegation onRepeat={repeatNavegationInfo} />
-            </div>
-        </div>
+            }
+            nav={<NavbarNavegation onRepeat={repeatNavegationInfo} />}
+        />
     );
 }

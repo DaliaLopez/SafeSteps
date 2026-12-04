@@ -9,17 +9,18 @@ import {
     getReportsByUserController,
     getUserReportStatsController,
 } from './reports.controller';
+import { requireRole } from '../../middlewares/authMiddleware';
 
 export const reportsRouter = Router();
 
+// Rutas fijas antes de '/:id' para que no las capture el parámetro
 reportsRouter.get('/', getReportsController);
-reportsRouter.get('/pending', getPendingReportsController);
-reportsRouter.get('/:id', getReportByIdController);
+reportsRouter.get('/pending', requireRole('admin'), getPendingReportsController);
+reportsRouter.get('/user/:userId/stats', getUserReportStatsController);
 reportsRouter.get('/user/:userId', getReportsByUserController);
+reportsRouter.get('/:id', getReportByIdController);
 
 reportsRouter.post('/', createReportController);
-reportsRouter.get('/user/:userId/stats', getUserReportStatsController);
 
-reportsRouter.put('/status', updateReportStatusController)
-
-reportsRouter.post('/:id/resolve', resolveReportController);
+reportsRouter.put('/status', requireRole('admin'), updateReportStatusController);
+reportsRouter.post('/:id/resolve', requireRole('admin'), resolveReportController);

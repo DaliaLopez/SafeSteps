@@ -11,6 +11,7 @@ import { alertsRouter } from './features/alerts/alerts.router';
 import { notificationsRouter } from './features/notifications/notifications.router';
 import { accessibilitySettingsRouter } from './modules/accessibility-settings/accessibility-settings.router';
 import { authMiddleware } from './middlewares/authMiddleware';
+import { ttsRouter } from './features/tts/tts.router';
 
 const app = express();
 
@@ -18,19 +19,21 @@ app.use(express.json());
 app.use(cors());
 
 app.get('/', (_req, res) => {
-  console.log(_req.query);
   res.send('SafeSteps API is running!');
 });
 
-app.use('/api/auth', authRouter);     
-app.use('/api/users', usersRouter); 
-app.use('/api/locations', locationsRouter);
-app.use('/api/reports', reportsRouter);
-app.use('/api/alerts', alertsRouter);
+// Rutas públicas (login, registro y refresco de sesión)
+app.use('/api/auth', authRouter);
 
-app.use('/api/accessibility-settings', authMiddleware, accessibilitySettingsRouter); //NUEVO DE SETTINGS
-
+// A partir de aquí todas las rutas requieren un token válido.
+// Los permisos por rol se validan dentro de cada router.
+app.use('/api/users', authMiddleware, usersRouter);
+app.use('/api/locations', authMiddleware, locationsRouter);
+app.use('/api/reports', authMiddleware, reportsRouter);
+app.use('/api/alerts', authMiddleware, alertsRouter);
+app.use('/api/accessibility-settings', authMiddleware, accessibilitySettingsRouter);
 app.use('/api/notifications', authMiddleware, notificationsRouter);
+app.use('/api/tts', authMiddleware, ttsRouter);
 
 app.use(errorsMiddleware);
 
@@ -41,5 +44,3 @@ if (NODE_ENV !== 'production') {
 }
 
 export default app;
-
-

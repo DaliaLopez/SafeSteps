@@ -5,10 +5,13 @@ import {
     checkLocationController,
     deleteLocationController,
 } from './locations.controller';
+import { requireRole } from '../../middlewares/authMiddleware';
 
 export const locationsRouter = Router();
 
 locationsRouter.get('/', getLocationsController);
-locationsRouter.post('/', createLocationController);
 locationsRouter.post('/check', checkLocationController);
-locationsRouter.delete('/:id', deleteLocationController);
+
+// Solo el administrador gestiona zonas
+locationsRouter.post('/', requireRole('admin'), createLocationController);
+locationsRouter.delete('/:id', requireRole('admin'), deleteLocationController);

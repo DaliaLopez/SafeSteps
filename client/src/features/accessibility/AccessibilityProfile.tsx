@@ -1,23 +1,17 @@
 import { useEffect } from 'react';
-import { Volume2, Navigation, BellRing, LogOut, UserPen } from 'lucide-react';
+import { Volume2, Navigation, Vibrate, LogOut, UserPen } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-
-import { ProfileHeader } from '../../components/accessibility/profile/ProfileHeader';
-import { UserCard } from '../../components/accessibility/profile/UserCard';
-import { MenuOption } from '../../components/accessibility/profile/MenuOption';
+import { speak } from '../../services/speech';
+import { roleLabel } from '../../utils/roles';
+import { Page, PageContent, PageHeader, SectionTitle } from '../../components/ui/Page';
+import { MenuOption, UserCard } from '../../components/ui/Profile';
+import { Button } from '../../components/ui/Button';
 
 export default function AccessibilityProfile() {
     const { user, logout } = useAuth();
 
-    const speak = (text: string) => {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(text);
-        utterance.lang = 'es-ES';
-        window.speechSynthesis.speak(utterance);
-    };
-
     useEffect(() => {
-        speak("Pantalla de Perfil. Desliza para navegar por las opciones. Editar perfil. Audio y accesibilidad. Vibracion. Opciones de navegacion. Cerrar sesion");
+        speak("Perfil. Opciones: editar perfil, audio, vibración, navegación y cerrar sesión.");
     }, []);
 
     const handleLogout = () => {
@@ -26,65 +20,62 @@ export default function AccessibilityProfile() {
     };
 
     return (
-        <div className="min-h-screen pb-10">
-            <ProfileHeader title="Perfil" />
-
-            <main className="max-w-md mx-auto px-6 space-y-8 pb-8">
-                <div 
-                    tabIndex={0} 
-                    onFocus={() => speak(`Usuario: ${user?.name || 'Laura'}. Correo: ${user?.email || 'laura@campus.u.edu'}`)}
-                    className="outline-none"
+        <Page>
+            <PageHeader title="Perfil" backTo="/accessibility/dashboard" onBackFocus={() => speak('Volver a la pantalla principal')} />
+            <PageContent>
+                <div
+                    tabIndex={0}
+                    onFocus={() => speak(`Usuario: ${user?.name ?? ''}. Correo: ${user?.email ?? ''}. ${roleLabel(user?.role)}.`)}
+                    className="rounded-3xl"
                 >
-                    <UserCard 
-                        name={user?.name || "Laura"} 
-                        email={user?.email || "laura@campus.u.edu"} 
-                        role={user?.role || "Usuario"}
-                    />
+                    <UserCard name={user?.name} email={user?.email} role={user?.role} />
                 </div>
 
-                <section className="space-y-4">
-                    <div tabIndex={0} onFocus={() => speak("Configuración: Editar perfil")} className="outline-none">
+                <section className="space-y-3">
+                    <SectionTitle>Configuración</SectionTitle>
+                    <div className="space-y-3 stagger">
                         <MenuOption
                             label="Editar perfil"
-                            icon={<UserPen size={20} />}
+                            description="Nombre, correo y contraseña"
+                            icon={<UserPen size={22} />}
                             path="/accessibility/profile/edit"
+                            onFocus={() => speak("Editar perfil")}
                         />
-                    </div>
-
-                    <div tabIndex={0} onFocus={() => speak("Configuración: Audio y accesibilidad")} className="outline-none">
                         <MenuOption
-                            label="Audio y accesibilidad"
-                            icon={<Volume2 size={20} />}
+                            label="Audio y voz"
+                            description="Voz, volumen y velocidad"
+                            icon={<Volume2 size={22} />}
                             path="/accessibility/settings/audio"
+                            onFocus={() => speak("Audio y voz")}
                         />
-                    </div>
-
-                    <div tabIndex={0} onFocus={() => speak("Configuración: Vibración")} className="outline-none">
                         <MenuOption
                             label="Vibración"
-                            icon={<BellRing size={20} />}
+                            description="Activar e intensidad"
+                            icon={<Vibrate size={22} />}
                             path="/accessibility/settings/vibration"
+                            onFocus={() => speak("Vibración")}
                         />
-                    </div>
-
-                    <div tabIndex={0} onFocus={() => speak("Configuración: Opciones de navegación")} className="outline-none">
                         <MenuOption
                             label="Opciones de navegación"
-                            icon={<Navigation size={20} />}
+                            description="Distancia y tipo de alerta"
+                            icon={<Navigation size={22} />}
                             path="/accessibility/settings/navigation"
+                            onFocus={() => speak("Opciones de navegación")}
                         />
                     </div>
                 </section>
 
-                <button
+                <Button
+                    variant="danger"
+                    size="lg"
+                    fullWidth
+                    icon={<LogOut size={20} />}
                     onClick={handleLogout}
                     onFocus={() => speak("Botón: Cerrar sesión")}
-                    className="w-full bg-[#FF2D2D] text-white p-5 rounded-[30px] font-bold flex items-center justify-center gap-3 shadow-xl shadow-red-100 active:scale-95 transition-all mt-10 outline-none focus:ring-4 focus:ring-red-200"
                 >
-                    <LogOut size={22} />
                     Cerrar sesión
-                </button>
-            </main>
-        </div>
+                </Button>
+            </PageContent>
+        </Page>
     );
 }

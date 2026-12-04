@@ -4,13 +4,19 @@ import type { ReportDTO } from '../types/admin.types'
 
 export interface UpdateReportStatusPayload {
   id: string
-  status: 'Pendiente' | 'Aprobado' | 'Rechazado' | 'Resuelto'
+  status: ReportStatus
 }
 
-
 export const getApprovedReportsService = async (): Promise<ReportDTO[]> => {
-  const { data } = await api.get<ReportDTO[]>('/reports')
-  return data.filter((r: ReportDTO) => r.status === ReportStatus.APPROVED)
+  const { data } = await api.get<ReportDTO[]>('/reports', {
+    params: { status: ReportStatus.APPROVED },
+  })
+  return data
+}
+
+export const getReportsByStatusService = async (status: ReportStatus): Promise<ReportDTO[]> => {
+  const { data } = await api.get<ReportDTO[]>('/reports', { params: { status } })
+  return data
 }
 
 export const getPendingReportsService = async (): Promise<ReportDTO[]> => {
@@ -18,6 +24,7 @@ export const getPendingReportsService = async (): Promise<ReportDTO[]> => {
   return data
 }
 
+/** Aprobar crea la alerta en el mapa; rechazar la apaga. */
 export const updateReportStatusService = async (
   payload: UpdateReportStatusPayload
 ): Promise<ReportDTO> => {
@@ -26,10 +33,6 @@ export const updateReportStatusService = async (
     status: payload.status,
   })
   return data
-}
-
-export const promoteReportToAlertService = async (reportId: string): Promise<void> => {
-  await api.post(`/reports/${reportId}/promote`)
 }
 
 export const resolveReportService = async (reportId: string): Promise<void> => {

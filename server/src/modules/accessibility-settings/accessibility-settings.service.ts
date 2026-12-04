@@ -6,10 +6,19 @@ import type {
     UpdateAccessibilitySettingsDTO
 } from './accessibility-settings.types';
 
-// Obtener configuración
+// Obtener configuración (si el usuario aún no tiene, se crea con los valores por defecto)
 export const getAccessibilitySettingsService = async (
     userId: string
 ): Promise<AccessibilitySettings> => {
+
+    await pool.query(
+        `
+        INSERT INTO accessibility_settings (user_id)
+        SELECT $1
+        WHERE NOT EXISTS (SELECT 1 FROM accessibility_settings WHERE user_id = $1)
+        `,
+        [userId]
+    );
 
     const result = await pool.query(
         `

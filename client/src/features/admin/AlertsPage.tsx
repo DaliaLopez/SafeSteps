@@ -1,106 +1,85 @@
 import { useEffect, useState } from "react";
-import { CheckCircle2, ArrowLeft } from "lucide-react";
-import { useNavigate } from "react-router-dom";
-
+import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { ReportCard } from "../../components/student/report/ReportCard";
-
-import {
-  getApprovedReportsService,
-  resolveReportService,
-} from "../../services/admin.service";
-
+import { getApprovedReportsService, resolveReportService } from "../../services/admin.service";
 import type { ReportDTO } from "../../types/student.types";
+import { useFeedback } from "../../hooks/useFeedback";
+import { getErrorMessage } from "../../utils/errors";
+import { Page, PageContent, PageHeader } from "../../components/ui/Page";
+import { EmptyState, LoadingCards } from "../../components/ui/Feedback";
+import { Button } from "../../components/ui/Button";
 
 export default function AlertsPage() {
-const navigate = useNavigate();
+  const { toast, confirm } = useFeedback();
   const [reports, setReports] = useState<ReportDTO[]>([]);
   const [loading, setLoading] = useState(true);
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const [resolving, setResolving] = useState<string | null>(null);
 
   useEffect(() => {
-    const loadReports = async () => {
-      try {
-        const data = await getApprovedReportsService();
-
-        setReports(data);
-      } catch (error) {
-        console.error(error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadReports();
+    getApprovedReportsService()
+      .then(setReports)
+      .catch(console.error)
+      .finally(() => setLoading(false));
   }, []);
 
   const handleResolveAlert = async (reportId: string) => {
-    const confirmResolve = confirm(
-      "¿Marcar esta alerta como solucionada?"
-    );
+    const ok = await confirm({
+      title: "¿Marcar como solucionada?",
+      message: "La alerta desaparecerá del mapa y dejará de avisar a las personas con discapacidad visual.",
+      confirmLabel: "Sí, solucionada",
+      tone: "success",
+    });
+    if (!ok) return;
 
-    if (!confirmResolve) return;
-
+    setResolving(reportId);
     try {
       await resolveReportService(reportId);
-
-      setReports((prev) =>
-        prev.filter((report) => report.id !== reportId)
-      );
-
-      alert("Alerta solucionada correctamente");
+      setLeaving(reportId);
+      window.setTimeout(() => {
+        setReports((prev) => prev.filter((report) => report.id !== reportId));
+        setLeaving(null);
+      }, 280);
+      toast("Alerta solucionada correctamente");
     } catch (error) {
       console.error(error);
-      alert("Error al resolver la alerta");
+      toast(getErrorMessage(error, "Error al resolver la alerta"), "error");
+    } finally {
+      setResolving(null);
     }
   };
 
   return (
-    
-    <div className="min-h-screen bg-[#F4F7FB] px-4 py-6 pb-32">
-      <header className="px-8 pt-8 py-6 flex items-center gap-4">
-        <button
-          onClick={() => navigate('/admin/dashboard')}
-          className="p-3 bg-white rounded-full shadow-sm active:scale-90 transition-transform"
-        >
-          <ArrowLeft size={22} className="text-gray-800" />
-        </button>
-        <div>
-          <h2 className="text-2xl font-bold text-black">Alertas activas</h2>
-          <p className="text-sm text-gray-500 mt-0.5">
-            Gestiona las alertas activas del mapa.
-          </p>
-        </div>
-      </header>
-
+    <Page>
+      <PageHeader title="Alertas activas" subtitle="Gestiona las alertas del mapa" backTo="/admin/dashboard" />
+      <PageContent className="max-w-xl">
         {loading ? (
-          <p className="text-sm text-gray-500">
-            Cargando alertas...
-          </p>
+          <LoadingCards />
         ) : reports.length === 0 ? (
-          <div className="bg-white rounded-3xl p-8 text-center shadow-sm">
-            <p className="text-gray-500">
-              No hay alertas activas.
-            </p>
-          </div>
+          <EmptyState tone="success" icon={<ShieldCheck size={44} />} title="Sin alertas activas" description="No hay obstáculos reportados en el mapa." />
         ) : (
-          <div className="flex flex-col gap-4">
+          <div className="space-y-4 stagger">
             {reports.map((report) => (
-              <div key={report.id}>
-                <ReportCard report={report} />
-
-                <div className="px-4 -mt-2 mb-5">
-                  <button
+              <ReportCard
+                key={report.id}
+                report={report}
+                leaving={leaving === report.id}
+                actions={
+                  <Button
+                    variant="success"
+                    fullWidth
+                    icon={<CheckCircle2 size={18} />}
+                    loading={resolving === report.id}
                     onClick={() => handleResolveAlert(report.id)}
-                    className="w-full flex items-center justify-center gap-2 bg-green-600 hover:bg-green-700 transition-all text-white font-semibold py-4 rounded-2xl shadow-sm"
                   >
-                    <CheckCircle2 size={20} />
-
-                    <span>Alerta solucionada</span>
-                  </button>
-                </div>
-              </div>
+                    Alerta solucionada
+                  </Button>
+                }
+              />
             ))}
           </div>
         )}
-      </div>
+      </PageContent>
+    </Page>
   );
 }

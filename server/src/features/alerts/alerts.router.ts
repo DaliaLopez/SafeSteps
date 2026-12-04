@@ -5,11 +5,12 @@ import {
     getAlertsForAccessibilityController,
     deactivateAlertController,
 } from './alerts.controller';
+import { requireRole } from '../../middlewares/authMiddleware';
 
 export const alertsRouter = Router();
 
-alertsRouter.post('/', createAlertController);
 alertsRouter.get('/accessibility', getAlertsForAccessibilityController);
-alertsRouter.get('/:location_id', getAlertByLocationController);
+alertsRouter.get('/location/:location_id', getAlertByLocationController);
 
-alertsRouter.patch('/:location_id/deactivate', deactivateAlertController);
+alertsRouter.post('/', requireRole('admin'), createAlertController);
+alertsRouter.patch('/:id/deactivate', requireRole('admin'), deactivateAlertController);

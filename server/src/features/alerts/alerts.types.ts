@@ -1,6 +1,7 @@
 export interface Alert {
     id: string;
-    location_id: string;
+    location_id: string | null;
+    report_id: string | null;
     message: string;
     latitude?: number;
     longitude?: number;
@@ -9,7 +10,7 @@ export interface Alert {
 }
 
 export interface CreateAlertDTO {
-    location_id: string;
+    location_id?: string;
     message: string;
     latitude?: number;
     longitude?: number;

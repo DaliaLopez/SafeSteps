@@ -6,7 +6,9 @@ import {
     checkIfUserIsInsideService,
     deleteLocationService,
 } from './locations.service';
-import { LocationType } from './locations.types'; 
+import { LocationType } from './locations.types';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const getLocationsController = async (
     _req: Request,
@@ -27,21 +29,25 @@ export const createLocationController = async (
     next: NextFunction
 ) => {
     try {
-        const { name, boundary, type, description } = req.body;
+        const { name, boundary, type, description } = req.body ?? {};
 
-        if (!name || !boundary || !type) {
-            throw Boom.badRequest('Missing fields');
+        if (typeof name !== 'string' || !name.trim()) {
+            throw Boom.badRequest('El nombre de la zona es obligatorio');
+        }
+
+        if (typeof boundary !== 'string' || !/^\s*POLYGON\s*\(\(/i.test(boundary)) {
+            throw Boom.badRequest('El polígono debe enviarse en formato WKT: POLYGON((lng lat, ...))');
         }
 
         if (!Object.values(LocationType).includes(type)) {
-            throw Boom.badRequest('Invalid location type');
+            throw Boom.badRequest('Tipo de zona inválido');
         }
 
         const location = await createLocationService({
-            name,
+            name: name.trim(),
             boundary,
             type,
-            description,
+            description: typeof description === 'string' ? description.trim() : undefined,
         });
 
         res.status(201).json(location);
@@ -56,16 +62,17 @@ export const checkLocationController = async (
     next: NextFunction
 ) => {
     try {
-        const { latitude, longitude } = req.body;
+        const latitude = Number(req.body?.latitude);
+        const longitude = Number(req.body?.longitude);
 
-        if (!latitude || !longitude) {
-            throw Boom.badRequest('latitude and longitude are required');
+        if (
+            !Number.isFinite(latitude) || !Number.isFinite(longitude) ||
+            Math.abs(latitude) > 90 || Math.abs(longitude) > 180
+        ) {
+            throw Boom.badRequest('latitude y longitude válidas son obligatorias');
         }
 
-        const result = await checkIfUserIsInsideService({
-            latitude: Number(latitude),
-            longitude: Number(longitude),
-        });
+        const result = await checkIfUserIsInsideService({ latitude, longitude });
 
         res.json(result);
     } catch (error) {
@@ -79,12 +86,11 @@ export const deleteLocationController = async (
     next: NextFunction
 ) => {
     try {
-        const { id } = req.params;
+        const id = String(req.params.id ?? '');
 
-        if (!id) throw Boom.badRequest('Id is required');
+        if (!UUID_REGEX.test(id)) throw Boom.badRequest('Id inválido');
 
-        const location = await deleteLocationService(id as string);
-        console.log("Aqui llegue")
+        const location = await deleteLocationService(id);
         res.json(location);
     } catch (error) {
         next(error);

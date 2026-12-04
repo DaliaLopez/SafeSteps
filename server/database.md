@@ -142,35 +142,53 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 CREATE TABLE locations (
     id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     name TEXT NOT NULL,
-    boundary GEOGRAPHY(POLYGON, 4326) NOT NULL, /* boundary es limite, esta es la tabla donde se guardan los poligonos que dicen que edificios hay y eso*/
+    boundary GEOGRAPHY(POLYGON, 4326) NOT NULL, /* polígono de la zona (edificio, rampa, baño...) */
     type TEXT NOT NULL, 
-    description TEXT
+    description TEXT,
+    is_deleted BOOLEAN NOT NULL DEFAULT false, /* borrado lógico */
+    latitude DOUBLE PRECISION,  /* centroide, se calcula al crear */
+    longitude DOUBLE PRECISION
 );
+
+CREATE INDEX IF NOT EXISTS locations_boundary_gix ON locations USING GIST (boundary);
 ```
+
+> El frontend envía el polígono en **WKT** con coordenadas en orden `lng lat`
+> y el anillo cerrado: `POLYGON((-76.5302 3.3414, -76.5300 3.3414, ..., -76.5302 3.3414))`.
 ## Locations SQL Queries
 
 ### getLocations
 ```sql
-SELECT * FROM locations;
+SELECT id, name, type, description,
+    ST_AsGeoJSON(boundary::geometry) AS boundary,
+    ST_Y(ST_Centroid(boundary::geometry)) AS latitude,
+    ST_X(ST_Centroid(boundary::geometry)) AS longitude
+FROM locations
+WHERE is_deleted = false;
 ```
 
 ### createLocation
 ```sql
-INSERT INTO locations (name, boundary, type, description)
-VALUES ($1, $2::geography, $3, $4)
+-- Se valida antes con ST_IsValid(ST_GeomFromText($2, 4326))
+WITH g AS (SELECT ST_GeomFromText($2, 4326) AS geom)
+INSERT INTO locations (name, boundary, type, description, latitude, longitude)
+SELECT $1, geom::geography, $3, $4, ST_Y(ST_Centroid(geom)), ST_X(ST_Centroid(geom)) FROM g
 RETURNING *;
 ```
 
-### checkIfUserIsInside
+### checkIfUserIsInside (zona más específica)
 ```sql
-SELECT name, description 
+SELECT id, name, description, type
 FROM locations 
-WHERE ST_Intersects(boundary, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography);
+WHERE is_deleted = false
+AND ST_Intersects(boundary, ST_SetSRID(ST_MakePoint($1, $2), 4326)::geography)
+ORDER BY ST_Area(boundary) ASC
+LIMIT 1;
 ```
 
-### deleteLocation
+### deleteLocation (borrado lógico)
 ```sql
-DELETE FROM locations WHERE id = $1;
+UPDATE locations SET is_deleted = true WHERE id = $1 AND is_deleted = false RETURNING *;
 ```
 
 
@@ -186,9 +204,9 @@ CREATE TABLE reports (
     problem_type TEXT NOT NULL,
     danger_level TEXT NOT NULL,
     location GEOGRAPHY(POINT, 4326) NOT NULL,
+    location_name TEXT,
     status TEXT DEFAULT 'Pendiente',
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
-
 );
 ```
 ## Reports SQL Queries
@@ -220,14 +238,25 @@ WHERE id = $2
 RETURNING *;
 ```
 
-### promoteReportToAlert
+### promoteReportToAlert (al aprobar, dentro de una transacción)
 ```sql
-INSERT INTO alerts (location_id, message)
-SELECT l.id, r.description
-FROM reports r, locations l
+INSERT INTO alerts (location_id, message, latitude, longitude, report_id)
+SELECT
+    (SELECT l.id FROM locations l
+     WHERE l.is_deleted = false AND ST_Intersects(l.boundary, r.location)
+     ORDER BY ST_Area(l.boundary) ASC LIMIT 1),
+    r.description,
+    ST_Y(r.location::geometry),
+    ST_X(r.location::geometry),
+    r.id
+FROM reports r
 WHERE r.id = $1
-AND r.status = 'Aprobado' -- CAMBIO
-AND ST_Intersects(l.boundary, r.location);
+AND NOT EXISTS (SELECT 1 FROM alerts a WHERE a.report_id = r.id AND a.is_active = true);
+```
+
+### Resolver / rechazar un reporte apaga su alerta
+```sql
+UPDATE alerts SET is_active = false WHERE report_id = $1 AND is_active = true;
 ```
 
 ### createReport
@@ -252,12 +281,19 @@ CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
 CREATE TABLE alerts (
     id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
-    location_id UUID NOT NULL REFERENCES locations(id),
+    location_id UUID REFERENCES locations(id),   -- opcional (ver migración 001)
+    report_id UUID REFERENCES reports(id),       -- reporte que originó la alerta
     message TEXT NOT NULL,
-    is_active BOOLEAN DEFAULT true, --NUEVO
+    latitude DOUBLE PRECISION,                   -- punto exacto del obstáculo
+    longitude DOUBLE PRECISION,
+    is_active BOOLEAN DEFAULT true,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 ```
+
+> **Migraciones:** si la base ya existe, ejecuta en el SQL Editor de Supabase, en orden:
+> `migrations/001_alerts_report_link.sql` y `migrations/002_enable_rls.sql` (ambas idempotentes).
+> La 002 activa Row Level Security: sin ella, la clave pública (anon) permite modificar las tablas.
 ## Alerts SQL Queries
 
 ### createAlert

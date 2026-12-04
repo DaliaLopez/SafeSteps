@@ -1,5 +1,5 @@
 import Boom from '@hapi/boom';
-import { supabase } from '../../config/supabase';
+import { createAuthClient, supabase } from '../../config/supabase';
 import { pool } from '../../config/database';
 import type { AuthenticateUserDTO, CreateUserDTO } from './auth.types';
 
@@ -8,13 +8,13 @@ import { createUserDBService } from '../users/users.service';
 export const authenticateUserService = async (
     credentials: AuthenticateUserDTO
 ) => {
-    const { data, error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await createAuthClient().auth.signInWithPassword({
         email: credentials.email,
         password: credentials.password,
     });
 
-    if (error) {
-        throw Boom.unauthorized(error.message);
+    if (error || !data.session) {
+        throw Boom.unauthorized(error?.message ?? 'Credenciales inválidas');
     }
 
     const dbUser = await pool.query(
@@ -27,13 +27,35 @@ export const authenticateUserService = async (
     }
 
     return {
-        session: data.session,
+        session: {
+            access_token: data.session.access_token,
+            refresh_token: data.session.refresh_token,
+            expires_at: data.session.expires_at,
+        },
         user: dbUser.rows[0],
     };
 };
 
+// Renueva el access token (dura 1 hora) usando el refresh token, para que el
+// usuario no quede desconectado en mitad de un recorrido.
+export const refreshSessionService = async (refreshToken: string) => {
+    const { data, error } = await createAuthClient().auth.refreshSession({
+        refresh_token: refreshToken,
+    });
+
+    if (error || !data.session) {
+        throw Boom.unauthorized(error?.message ?? 'Sesión expirada');
+    }
+
+    return {
+        access_token: data.session.access_token,
+        refresh_token: data.session.refresh_token,
+        expires_at: data.session.expires_at,
+    };
+};
+
 export const createUserService = async (user: CreateUserDTO) => {
-    const { data, error } = await supabase.auth.signUp({
+    const { data, error } = await createAuthClient().auth.signUp({
         email: user.email,
         password: user.password,
     });

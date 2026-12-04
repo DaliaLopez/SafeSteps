@@ -5,12 +5,13 @@ import {
     updateUserController,
     deleteUserController,
 } from './users.controller';
+import { requireRole } from '../../middlewares/authMiddleware';
 
 export const usersRouter = Router();
 
-usersRouter.get('/', getUsersController);
+usersRouter.get('/', requireRole('admin'), getUsersController);
 usersRouter.get('/:id', getUserByIdController);
 
-usersRouter.put('/:id', updateUserController); 
+usersRouter.put('/:id', updateUserController);
 
-usersRouter.delete('/:id', deleteUserController);
+usersRouter.delete('/:id', requireRole('admin'), deleteUserController);

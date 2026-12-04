@@ -1,117 +1,101 @@
-import { useEffect, useState } from 'react';
-import { AlertTriangle, Info, ShieldAlert } from 'lucide-react';
+import { useEffect, useMemo, useRef } from 'react';
+import { AlertTriangle, Info, ShieldAlert, ShieldCheck } from 'lucide-react';
 import NavbarAlert from '../../components/accessibility/alert/NavbarAlert';
-import { getAlertsForAccessibilityService } from '../../services/student.service';
+import { useActiveAlerts } from '../../hooks/useActiveAlerts';
+import { useGeolocation } from '../../hooks/useGeolocation';
+import { distanceMeters } from '../../utils/geo';
+import { alertDetailMessage, alertMessage, LEVEL_LABEL, problemLabel } from '../../utils/alertMessages';
+import { speak } from '../../services/speech';
+import { cn } from '../../utils/cn';
 
+const LEVEL_STYLES: Record<string, { bg: string; iconBg: string; Icon: typeof Info }> = {
+  high: { bg: 'from-red-500 to-red-700', iconBg: 'bg-red-800/40', Icon: ShieldAlert },
+  medium: { bg: 'from-orange-400 to-orange-600', iconBg: 'bg-orange-800/30', Icon: AlertTriangle },
+  low: { bg: 'from-amber-400 to-amber-600', iconBg: 'bg-amber-800/30', Icon: Info },
+};
+
+/** Alerta más cercana al usuario, con la distancia real calculada por GPS. */
 export default function AlertPage() {
-  const [alerts, setAlerts] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { alerts, loading } = useActiveAlerts();
+  const { position } = useGeolocation();
+  const announcedRef = useRef<string | null>(null);
 
-  const speak = (text: string) => {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'es-ES';
-    window.speechSynthesis.speak(utterance);
-  };
+  const nearest = useMemo(() => {
+    const withCoords = alerts.filter((a) => a.latitude !== null && a.longitude !== null);
+    if (!position) return withCoords[0] ? { alert: withCoords[0], distance: null as number | null } : null;
+    return withCoords
+      .map((alert) => ({
+        alert,
+        distance: distanceMeters(position, { lat: Number(alert.latitude), lng: Number(alert.longitude) }) as number | null,
+      }))
+      .sort((a, b) => (a.distance ?? 0) - (b.distance ?? 0))[0] ?? null;
+  }, [alerts, position]);
 
+  // Anunciar una vez cuando se identifica la alerta más cercana
   useEffect(() => {
-    const fetchAlerts = async () => {
-      setLoading(true);
-      try {
-        const data = await getAlertsForAccessibilityService();
-        setAlerts(data);
-
-        if (data && data.length > 0) {
-          const main = data[0];
-          const distance = main.distance || "pocos metros";
-          speak(`¡CUIDADO! Alerta de nivel ${main.dangerLevel} a solo ${distance}. ${main.description}`);
-        }
-      } catch (error) {
-        console.error("Error obteniendo alertas reales:", error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchAlerts();
-  }, []);
-
-  const getFullStyles = (level: string) => {
-    switch (level?.toLowerCase()) {
-      case 'alto':
-        return {
-          bg: 'bg-red-600',
-          iconBg: 'bg-red-700',
-          text: 'text-white',
-          icon: <ShieldAlert className="text-white" size={120} strokeWidth={2.5} />
-        };
-      case 'medio':
-        return {
-          bg: 'bg-orange-500',
-          iconBg: 'bg-orange-600',
-          text: 'text-white',
-          icon: <AlertTriangle className="text-white" size={120} strokeWidth={2.5} />
-        };
-      default:
-        return {
-          bg: 'bg-green-600',
-          iconBg: 'bg-green-700',
-          text: 'text-white',
-          icon: <Info className="text-white" size={120} strokeWidth={2.5} />
-        };
-    }
-  };
-
-  if (loading) return (
-    <div className="h-screen flex items-center justify-center bg-white">
-      <p className="animate-pulse text-gray-400 font-bold"></p>
-    </div>
-  );
-
-  const mainAlert = alerts[0];
+    if (!nearest || announcedRef.current === nearest.alert.id) return;
+    announcedRef.current = nearest.alert.id;
+    speak(
+      nearest.distance !== null ? alertMessage(nearest.alert, nearest.distance) : alertDetailMessage(nearest.alert, null),
+      { priority: 'alert' }
+    );
+  }, [nearest]);
 
   const repeatCurrentAlert = () => {
-    if (mainAlert) {
-      speak(`Atención. ${mainAlert.description}. Estás a ${mainAlert.distance || 'pocos metros'}. Nivel de riesgo: ${mainAlert.dangerLevel}.`);
-    } else {
-      speak("No hay alertas cercanas para repetir.");
-    }
+    speak(nearest ? alertDetailMessage(nearest.alert, nearest.distance) : 'No hay alertas cercanas.');
   };
 
-  if (!mainAlert) return (
-    <div className="h-screen flex flex-col items-center justify-center bg-gray-50 p-10 text-center">
-      <Info size={80} className="text-gray-300 mb-4" />
-      <h2 className="text-2xl font-bold text-gray-400">No hay alertas cercanas</h2>
-      <NavbarAlert onRepeat={repeatCurrentAlert} />
-    </div>
-  );
+  if (loading) {
+    return (
+      <div className="flex h-dvh items-center justify-center bg-surface" role="status">
+        <div className="size-12 rounded-full border-4 border-brand-500 border-t-transparent animate-spin" aria-hidden="true" />
+        <span className="sr-only">Cargando alertas…</span>
+      </div>
+    );
+  }
 
-  const styles = getFullStyles(mainAlert.dangerLevel);
+  if (!nearest) {
+    return (
+      <div className="flex h-dvh flex-col bg-surface">
+        <main className="flex flex-1 flex-col items-center justify-center p-10 text-center animate-fade-up">
+          <div className="mb-6 grid size-32 place-items-center rounded-full bg-emerald-50 text-emerald-500 shadow-soft animate-float" aria-hidden="true">
+            <ShieldCheck size={64} />
+          </div>
+          <h1 className="text-2xl font-bold text-ink">No hay alertas activas</h1>
+          <p className="mt-2 text-sm text-muted">El camino está despejado por ahora.</p>
+        </main>
+        <NavbarAlert onRepeat={repeatCurrentAlert} />
+      </div>
+    );
+  }
+
+  const { alert, distance } = nearest;
+  const styles = LEVEL_STYLES[alert.danger_level] ?? LEVEL_STYLES.medium;
+  const distanceText = distance === null ? 'Calculando distancia…' : `Estás a ${Math.round(distance)} metros`;
 
   return (
-    <div className={`h-screen flex flex-col ${styles.bg} transition-colors duration-500`}>
-
+    <div className={cn('flex h-dvh flex-col bg-linear-to-b transition-colors duration-500', styles.bg)}>
       <main
-        className="flex-1 flex flex-col items-center mt-16 px-8 text-center"
+        className="flex flex-1 flex-col items-center justify-center px-8 pb-12 text-center outline-none"
         tabIndex={0}
-        onFocus={() => speak(`¡Atención! ${mainAlert.description}. Estás a ${mainAlert.distance || 'pocos metros'}. Nivel de riesgo: ${mainAlert.dangerLevel}. Opciones disponibles en la parte inferior: repetir información y continuar.`)}
+        onFocus={repeatCurrentAlert}
       >
-        <div className={`${styles.iconBg} p-8 rounded-full mb-8`}>
-          {styles.icon}
+        <div className="relative mb-10" aria-hidden="true">
+          <span className="absolute inset-0 rounded-full bg-white/30 animate-ring" />
+          <span className="absolute inset-0 rounded-full bg-white/20 animate-ring [animation-delay:0.7s]" />
+          <div className={cn('relative rounded-full p-8 animate-pop', styles.iconBg)}>
+            <styles.Icon className="text-white" size={110} strokeWidth={2.25} />
+          </div>
         </div>
 
-        <div className="space-y-2">
-          <div className="flex items-center justify-center">
-            <span className="text-white font-normal text-normal">
-              Estás a {mainAlert.distance || 'pocos metros'}
-            </span>
-          </div>
-
-          <h2 className="text-white text-2xl font-black leading-none">
-            {mainAlert.description}
-          </h2>
+        <div className="space-y-2 animate-fade-up">
+          <p className="inline-flex rounded-full bg-white/20 px-4 py-1 text-sm font-semibold text-white backdrop-blur-sm">{distanceText}</p>
+          <h1 className="text-3xl font-black capitalize leading-tight text-white">{problemLabel(alert)}</h1>
+          <p className="text-sm font-medium text-white/90">Riesgo {LEVEL_LABEL[alert.danger_level] ?? 'medio'}</p>
+          {alert.description && <p className="mx-auto mt-3 max-w-xs text-base text-white">{alert.description}</p>}
         </div>
       </main>
-      <NavbarAlert />
+      <NavbarAlert onRepeat={repeatCurrentAlert} />
     </div>
   );
 }

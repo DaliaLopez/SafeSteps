@@ -1,15 +1,20 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { Send } from 'lucide-react';
 import { LocationSelector } from '../../components/student/create_report/LocationSelector';
 import { ProblemTypeSelector } from '../../components/student/create_report/ProblemTypeSelector';
 import { DangerLevelSelector } from '../../components/student/create_report/DangerLevelSelector';
 import { DescriptionInput } from '../../components/student/create_report/DescriptionInput';
 import { createReportService } from '../../services/student.service';
 import { Problem, DangerLevel } from '../../types/student.types';
+import { getErrorMessage } from '../../utils/errors';
+import { useFeedback } from '../../hooks/useFeedback';
+import { Page, PageContent, PageHeader } from '../../components/ui/Page';
+import { Button } from '../../components/ui/Button';
 
 export default function CreateReport() {
   const navigate = useNavigate();
+  const { toast } = useFeedback();
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState({
     problemType: Problem.OBSTACLE,
@@ -19,101 +24,69 @@ export default function CreateReport() {
     location: null as { lat: number; lng: number } | null
   });
 
+  const missing = !formData.location ? 'Marca en el mapa dónde está el problema.' : !formData.description.trim() ? 'Describe brevemente el problema.' : null;
+
   const handleSend = async () => {
-    if (!formData.location) {
-      return alert("Por favor, selecciona una ubicación en el mapa");
-    }
-
-    const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
-    const userId = storedUser.id;
-
-    if (!userId) {
-      return alert("No se pudo identificar al usuario. Por favor, inicia sesión de nuevo.");
+    if (missing || !formData.location) {
+      toast(missing ?? 'Completa el formulario', 'error');
+      return;
     }
 
     setLoading(true);
     try {
       await createReportService({
-        user_id: userId,
-        description: formData.description,
+        description: formData.description.trim(),
         problem_type: formData.problemType,
         danger_level: formData.dangerLevel,
         latitude: formData.location.lat,
         longitude: formData.location.lng,
         location_name: formData.location_name
       });
-
+      toast('¡Reporte enviado! Un administrador lo revisará.');
       navigate('/student/reports');
-    } catch (error: any) {
-      console.error("Error en el envío:", error.response?.data || error.message);
-      alert(error.response?.data?.message || "Error al enviar el reporte. Inténtalo de nuevo.");
+    } catch (error) {
+      console.error("Error en el envío:", error);
+      toast(getErrorMessage(error, "Error al enviar el reporte. Inténtalo de nuevo."), 'error');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#F9F9F7]">
-      <header className="px-8 pt-8 py-6 flex items-center gap-4">
-        <button onClick={() => navigate('/student/dashboard')} className="p-3 bg-white rounded-full shadow-sm active:scale-90 transition-transform">
-          <ArrowLeft size={22} className="text-gray-800" />
-        </button>
-        <h2 className="text-2xl font-bold text-black">Nuevo reporte</h2>
-      </header>
+    <Page className="pb-32">
+      <PageHeader title="Nuevo reporte" subtitle="Ayuda a que el campus sea más seguro" backTo="/student/dashboard" />
 
-      <main className="px-8 space-y-6 max-w-md mx-auto h-full pb-325">
+      <PageContent className="stagger">
         <LocationSelector
-          onSelect={(loc) => setFormData({ ...formData, location: loc })}
-          locationName={formData.location_name} 
-          onLocationNameChange={(val) => setFormData({ ...formData, location_name: val })} 
+          onSelect={(loc) => setFormData((prev) => ({ ...prev, location: loc }))}
+          locationName={formData.location_name}
+          onLocationNameChange={(val) => setFormData((prev) => ({ ...prev, location_name: val }))}
         />
 
         <ProblemTypeSelector
           value={formData.problemType}
-          onChange={(val: Problem) => setFormData({ ...formData, problemType: val })}
+          onChange={(val: Problem) => setFormData((prev) => ({ ...prev, problemType: val }))}
         />
 
         <DangerLevelSelector
           value={formData.dangerLevel}
-          onChange={(val: DangerLevel) => setFormData({ ...formData, dangerLevel: val })}
+          onChange={(val: DangerLevel) => setFormData((prev) => ({ ...prev, dangerLevel: val }))}
         />
 
         <DescriptionInput
           value={formData.description}
-          onChange={(val: string) => setFormData({ ...formData, description: val })}
+          onChange={(val: string) => setFormData((prev) => ({ ...prev, description: val }))}
         />
-      </main>
+      </PageContent>
 
-      <div className="fixed bottom-8 left-0 right-0 px-6 z-50">
-        <button
-          onClick={handleSend}
-          disabled={loading || !formData.location}
-          className="w-full max-w-md mx-auto bg-[#296BFF] text-white p-3 rounded-3xl font-semibold text-medium shadow-[0_10px_20px_rgba(41,107,255,0.3)] flex items-center justify-center gap-3 active:scale-95 transition-all disabled:opacity-50"
-        >
-          {loading ? (
-            "Enviando..."
-          ) : (
-            <>
-              <svg 
-                xmlns="http://www.w3.org/2000/svg" 
-                width="20" 
-                height="20" 
-                viewBox="0 0 24 24" 
-                fill="none" 
-                stroke="currentColor" 
-                strokeWidth="2" 
-                strokeLinecap="round" 
-                strokeLinejoin="round" 
-                className="lucide lucide-send-icon lucide-send"
-              >
-                <path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/>
-                <path d="m21.854 2.147-10.94 10.939"/>
-              </svg>
-              Enviar reporte
-            </>
-          )}
-        </button>
+      <div className="fixed inset-x-0 bottom-0 z-50 bg-linear-to-t from-surface via-surface/90 to-transparent px-6 pt-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+        <div className="mx-auto max-w-md">
+          {missing && <p className="mb-2 text-center text-xs text-muted animate-fade-in">{missing}</p>}
+          <Button size="lg" fullWidth loading={loading} disabled={!!missing} icon={<Send size={20} />} onClick={handleSend}>
+            {loading ? 'Enviando…' : 'Enviar reporte'}
+          </Button>
+        </div>
       </div>
-    </div>
+    </Page>
   );
 }

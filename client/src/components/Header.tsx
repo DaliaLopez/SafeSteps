@@ -1,113 +1,64 @@
-import { useEffect, useState } from 'react';
+import { useMemo } from 'react';
+import { Volume2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import logoBlanco from "../assets/LogoBlanco.png";
-import axios from 'axios';
+import { useGeolocation } from '../hooks/useGeolocation';
+import { useLocationsContext } from '../providers/LocationsProvider';
+import { findZoneAt } from '../utils/zones';
+import { HeroHeader } from './ui/HeroHeader';
+import { cn } from '../utils/cn';
 
-interface LocationResponse {
-    name: string;
-}
-
-const API_URL = import.meta.env.VITE_API_URL;
+/** Con más error que esto no se intenta adivinar en qué zona está el usuario. */
+const ZONE_MAX_ACCURACY_M = 35;
 
 export default function Header() {
     const { user } = useAuth();
+    const showLocation = user?.role === 'accessibility' || user?.role === 'student';
 
-    const [currentLocation, setCurrentLocation] = useState<string>(
-        !("geolocation" in navigator) ? 'GPS no soportado' : 'Buscando ubicación...'
-    );
+    // El GPS solo se enciende para quien ve su ubicación en el encabezado
+    const { position, status, errorMessage } = useGeolocation(showLocation);
+    const { locations } = useLocationsContext();
 
-    const updateLocation = async (lat: number, lng: number) => {
-        try {
-            const { data } = await axios.get<LocationResponse>(`${API_URL}/locations/check`, {
-                params: { latitude: lat, longitude: lng }
-            });
-
-            if (data) {
-                setCurrentLocation(data.name);
-            } else {
-                setCurrentLocation('Zona no identificada');
-            }
-        } catch (error) {
-            console.error('Error al obtener ubicación:', error);
-            setCurrentLocation('Error de conexión');
+    // La zona se calcula en el dispositivo con los polígonos ya cargados:
+    // sin una petición al servidor en cada lectura del GPS.
+    const locationText = useMemo(() => {
+        if (status === 'denied' || status === 'unavailable' || status === 'unsupported' || status === 'insecure') {
+            return errorMessage ?? 'Ubicación no disponible';
         }
-    };
+        if (!position) return 'Buscando ubicación…';
+        if (position.accuracy > ZONE_MAX_ACCURACY_M) {
+            return `Ubicación aproximada (±${Math.round(position.accuracy)} m)`;
+        }
+        const zone = findZoneAt(locations, position.lat, position.lng);
+        return zone ? zone.name : 'Fuera de las zonas registradas';
+    }, [position, status, errorMessage, locations]);
 
-    useEffect(() => {
-        if (!("geolocation" in navigator)) return;
+    const dotColor =
+        !position ? 'bg-white/50' : position.accuracy <= 15 ? 'bg-emerald-300' : position.accuracy <= 35 ? 'bg-amber-300' : 'bg-red-300';
 
-        const watchId = navigator.geolocation.watchPosition(
-            (position) => {
-                const { latitude, longitude } = position.coords;
-                updateLocation(latitude, longitude);
-            },
-            (error) => {
-                console.error('Error de GPS:', error);
-                setCurrentLocation('GPS desactivado');
-            },
-            {
-                enableHighAccuracy: true,
-                timeout: 10000,
-                maximumAge: 0
-            }
-        );
-
-        return () => navigator.geolocation.clearWatch(watchId);
-    }, []);
+    const firstName = user?.name?.split(' ')[0];
 
     return (
-        <header className="bg-blue-600 text-white p-8 pb-8 pt-12 rounded-b-[40px] shadow-md relative overflow-hidden">
-            <div className="absolute right-1 top-2 w-40 h-40">
-                <img
-                    src={logoBlanco}
-                    alt="SafeSteps Logo Decorative"
-                    className="w-full h-full object-contain opacity-15"
-                />
-            </div>
-
-            <div className="relative z-10 flex items-start gap-4">
-
-                {user?.role === 'accessibility' && (
-                    <div className="mt-1">
-                        <svg
-                            xmlns="http://www.w3.org/2000/svg"
-                            className="h-8 w-8 text-white"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            stroke="currentColor"
-                        >
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
-                        </svg>
-                    </div>
-                )}
-
-                <div className="flex flex-col items-start text-left gap-2">
-                    <h2 className="text-2xl font-bold">
-                        ¡Bienvenido/a, {user?.name || 'usuario/a'}!
-                    </h2>
-
-                    <div className="flex flex-col items-start">
-                        {user?.role === 'admin' && (
-                            <p className="text-white text-xs font-normal">
-                                Estás en el panel de administrador.
-                            </p>
-                        )}
-                        {(user?.role === 'accessibility' || user?.role === 'student') && (<>
-                            <p className="text-white text-xs font-normal">
-                                Tu ubicación actual:
-                            </p>
-                            <div className="flex items-center gap-1">
-                                <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse shrink-0"></div>
-                                <p className="text-xs font-normal">
-                                    {currentLocation}
-                                </p>
-                            </div>
-                        </>
-                        )}
-
+        <HeroHeader
+            title={<>¡Hola, {firstName || 'bienvenido/a'}!</>}
+            icon={user?.role === 'accessibility' ? <Volume2 size={30} /> : undefined}
+        >
+            {user?.role === 'admin' && <p className="text-sm text-white/85">Panel de administración</p>}
+            {showLocation && (
+                <div className="flex flex-col items-start gap-1">
+                    <p className="text-xs text-white/75">Tu ubicación actual</p>
+                    <div
+                        className="flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 backdrop-blur-sm"
+                        role="status"
+                        aria-live="polite"
+                    >
+                        <span className="relative flex size-2.5 shrink-0" aria-hidden="true">
+                            <span className={cn('absolute inset-0 rounded-full animate-ring', dotColor)} />
+                            <span className={cn('relative size-2.5 rounded-full', dotColor)} />
+                        </span>
+                        <p key={locationText} className="text-xs font-medium text-white animate-fade-in">{locationText}</p>
                     </div>
                 </div>
-            </div>
-        </header>
+            )}
+        </HeroHeader>
     );
 }

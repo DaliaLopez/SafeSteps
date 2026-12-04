@@ -1,15 +1,16 @@
-import { createContext, useContext, useState, useEffect, type ReactNode } from "react";
-import useSupabase from "../hooks/useSupabase"; 
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import useSupabase from "../hooks/useSupabase";
+import { useAuth } from "../context/AuthContext";
 import {
   getLocationsService,
   deleteLocationService,
   type Location,
 } from "../services/locations.service";
 
-
 interface LocationsContextType {
   locations: Location[];
   loading: boolean;
+  refresh: () => Promise<void>;
   deleteLocation: (id: string) => Promise<void>;
 }
 
@@ -19,29 +20,30 @@ export const LocationsProvider = ({ children }: { children: ReactNode }) => {
   const [locations, setLocations] = useState<Location[]>([]);
   const [loading, setLoading] = useState(true);
   const supabase = useSupabase();
+  const { token } = useAuth();
+
+  const refresh = useCallback(
+    () =>
+      getLocationsService()
+        .then(setLocations)
+        .catch((err) => console.error("Error al cargar las zonas:", err))
+        .finally(() => setLoading(false)),
+    []
+  );
 
   useEffect(() => {
-    const fetchLocations = async () => {
-      try {
-        const data = await getLocationsService();
-        setLocations(data);
-      } catch (err) {
-        console.error("Error al cargar las zonas:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
+    // Las zonas requieren sesión: se cargan al iniciar sesión y se limpian al cerrarla
+    if (!token) return;
 
-    fetchLocations();
+    refresh();
 
     const channel = supabase
       .channel("realtime-locations-changes")
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "locations" },
-        (payload) => {
-          console.log("Cambio detectado en tiempo real:", payload);
-          fetchLocations(); 
+        () => {
+          refresh();
         }
       )
       .subscribe();
@@ -49,24 +51,28 @@ export const LocationsProvider = ({ children }: { children: ReactNode }) => {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [supabase]);
+  }, [supabase, token, refresh]);
 
   const deleteLocation = async (id: string) => {
-    try {
-      await deleteLocationService(id);
-      setLocations((prev) => prev.filter((loc) => loc.id !== id));
-    } catch (err) {
-      console.error("Error en deleteLocation:", err);
-      throw err;
-    }
+    await deleteLocationService(id);
+    setLocations((prev) => prev.filter((loc) => loc.id !== id));
   };
 
   return (
-    <LocationsContext.Provider value={{ locations, loading, deleteLocation }}>
+    <LocationsContext.Provider
+      value={{
+        // Sin sesión no hay zonas (las de la sesión anterior no se muestran)
+        locations: token ? locations : [],
+        loading: token ? loading : false,
+        refresh,
+        deleteLocation,
+      }}
+    >
       {children}
     </LocationsContext.Provider>
   );
 };
+
 // eslint-disable-next-line react-refresh/only-export-components
 export const useLocationsContext = () => {
   const context = useContext(LocationsContext);

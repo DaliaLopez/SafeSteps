@@ -1,16 +1,13 @@
 import api from './api'
+import type { ZoneLocation } from '../types/navigation.types'
 
-export interface Location {
-  id: string
-  name: string
-  type: string
-  description?: string
-}
+export type Location = ZoneLocation
 
 export interface CreateLocationPayload {
   name: string
   type: string
   description?: string
+  /** Polígono en WKT: POLYGON((lng lat, ..., lng lat)) */
   boundary: string
 }
 

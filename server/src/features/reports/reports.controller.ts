@@ -6,7 +6,6 @@ import {
     getPendingReportsService,
     createReportService,
     updateReportStatusService,
-    promoteReportToAlertService,
     resolveReportService,
     getReportsByUserService,
     getUserReportStatsService,
@@ -17,15 +16,30 @@ import {
     DangerLevel,
     ReportStatus,
 } from './reports.types';
+import { assertSelfOrAdmin, getAuthUser, getUserId } from '../../middlewares/authMiddleware';
 
-// Obtener todos los reportes
+const isEnumValue = <T extends Record<string, string>>(enumObj: T, value: unknown): value is T[keyof T] =>
+    typeof value === 'string' && (Object.values(enumObj) as string[]).includes(value);
+
+// Obtener reportes (opcional ?status=Aprobado)
 export const getReportsController = async (
-    _req: Request,
+    req: Request,
     res: Response,
     next: NextFunction
 ) => {
     try {
-        const reports = await getReportsService();
+        const { status } = req.query;
+
+        if (status !== undefined && !isEnumValue(ReportStatus, status)) {
+            throw Boom.badRequest('Invalid status');
+        }
+
+        // Solo el admin ve reportes pendientes, rechazados o resueltos de otros;
+        // los demás usuarios solo ven los aprobados (los que están en el mapa).
+        const isAdmin = getAuthUser(req).role === 'admin';
+        const effectiveStatus = isAdmin ? (status as ReportStatus | undefined) : ReportStatus.APPROVED;
+
+        const reports = await getReportsService(effectiveStatus);
         res.json(reports);
     } catch (error) {
         next(error);
@@ -64,7 +78,7 @@ export const getPendingReportsController = async (
     }
 };
 
-// Crear reporte
+// Crear reporte (el autor se toma del token, no del body)
 export const createReportController = async (
     req: Request,
     res: Response,
@@ -72,23 +86,38 @@ export const createReportController = async (
 ) => {
     try {
         const {
-            user_id,
             description,
             problem_type,
             danger_level,
             latitude,
             longitude,
-            location_name, // Extraer del body enviado por el frontend
-        } = req.body;
+            location_name,
+        } = req.body ?? {};
+
+        if (typeof description !== 'string' || !description.trim()) {
+            throw Boom.badRequest('La descripción es obligatoria');
+        }
+        if (!isEnumValue(ProblemType, problem_type)) {
+            throw Boom.badRequest('Tipo de problema inválido');
+        }
+        if (!isEnumValue(DangerLevel, danger_level)) {
+            throw Boom.badRequest('Nivel de peligro inválido');
+        }
+
+        const lat = Number(latitude);
+        const lng = Number(longitude);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+            throw Boom.badRequest('Ubicación inválida');
+        }
 
         const report = await createReportService({
-            user_id,
-            description,
+            user_id: getUserId(req),
+            description: description.trim(),
             problem_type,
             danger_level,
-            latitude,
-            longitude,
-            location_name, // Se pasa al servicio
+            latitude: lat,
+            longitude: lng,
+            location_name: typeof location_name === 'string' ? location_name : undefined,
         });
 
         res.status(201).json(report);
@@ -97,30 +126,24 @@ export const createReportController = async (
     }
 };
 
-// Cambiar estado y crear alerta automáticamente
+// Cambiar estado (admin). Aprobar crea la alerta; rechazar/resolver la apaga.
 export const updateReportStatusController = async (
     req: Request,
     res: Response,
     next: NextFunction
 ) => {
     try {
-        const { id, status } = req.body;
+        const { id, status } = req.body ?? {};
 
         if (!id || !status) {
             throw Boom.badRequest('Missing data');
         }
 
-        if (!Object.values(ReportStatus).includes(status)) {
+        if (!isEnumValue(ReportStatus, status)) {
             throw Boom.badRequest('Invalid status');
         }
 
         const report = await updateReportStatusService({ id, status });
-
-        // si el admin aprueba se crear una alerta automáticamente
-        if (status === ReportStatus.APPROVED) {
-            await promoteReportToAlertService(id);
-        }
-
         res.json(report);
     } catch (error) {
         next(error);
@@ -152,27 +175,28 @@ export const getReportsByUserController = async (
     next: NextFunction
 ) => {
     try {
-        const { userId } = req.params;
+        const userId = req.params.userId as string;
         if (!userId) throw Boom.badRequest('User ID is required');
+        assertSelfOrAdmin(req, userId);
 
-        const reports = await getReportsByUserService(userId as string);
+        const reports = await getReportsByUserService(userId);
         res.json(reports);
     } catch (error) {
         next(error);
     }
 };
 
-// reports.controller.ts
 export const getUserReportStatsController = async (
     req: Request,
     res: Response,
     next: NextFunction
 ) => {
     try {
-        const { userId } = req.params;
+        const userId = req.params.userId as string;
         if (!userId) throw Boom.badRequest('User ID is required');
+        assertSelfOrAdmin(req, userId);
 
-        const stats = await getUserReportStatsService(userId as string);
+        const stats = await getUserReportStatsService(userId);
         res.json(stats);
     } catch (error) {
         next(error);

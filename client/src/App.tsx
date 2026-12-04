@@ -1,5 +1,6 @@
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from './context/AuthContext'
+import { getRedirectPathForRole } from './routes/routes'
 
 // Auth
 import LandingPage from './features/LandingPage'
@@ -74,7 +75,7 @@ const App = () => {
       <Route path="/accessibility/settings/vibration"     element={isAccessibility ? <AccessibilityVibrationSettings />  : <Navigate to="/login" />} />
       <Route path="/accessibility/navegation"             element={isAccessibility ? <NavegationDashboard />          : <Navigate to="/login" />} />
 
-      <Route path="*" element={<Navigate to={token ? '/admin/dashboard' : '/login'} />} />
+      <Route path="*" element={<Navigate to={token && role ? getRedirectPathForRole(role) : '/login'} replace />} />
     </Routes>
   )
 }

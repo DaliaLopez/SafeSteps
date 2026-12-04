@@ -1,78 +1,68 @@
-import { useNavigate } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
-
+import { useState } from "react";
+import { MapPinOff } from "lucide-react";
 import LocationCard from "../../components/admin/ZoneCard";
-
-import { useLocationsContext } from "../../providers/LocationsProvider"; 
+import { useLocationsContext } from "../../providers/LocationsProvider";
+import { useFeedback } from "../../hooks/useFeedback";
+import { getErrorMessage } from "../../utils/errors";
+import { Page, PageContent, PageHeader } from "../../components/ui/Page";
+import { EmptyState, LoadingCards } from "../../components/ui/Feedback";
 
 export default function DeleteZonePage() {
-  const navigate = useNavigate();
-  
   const { locations, loading, deleteLocation } = useLocationsContext();
+  const { toast, confirm } = useFeedback();
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState<string | null>(null);
 
-  const handleDelete = async (id: string) => {
-    const confirmDelete = confirm(
-      "¿Seguro que deseas eliminar esta zona?"
-    );
+  const handleDelete = async (id: string, name: string) => {
+    const ok = await confirm({
+      title: `¿Eliminar "${name}"?`,
+      message: "La zona dejará de aparecer en el mapa y en los avisos de lugares.",
+      confirmLabel: "Eliminar",
+      tone: "danger",
+    });
+    if (!ok) return;
 
-    if (!confirmDelete) return;
-
+    setDeleting(id);
     try {
+      setLeaving(id);
+      await new Promise((resolve) => window.setTimeout(resolve, 280));
       await deleteLocation(id);
-      
-      alert("Zona eliminada correctamente");
+      toast("Zona eliminada correctamente");
     } catch (error) {
       console.error(error);
-      alert("Error al eliminar la zona");
+      toast(getErrorMessage(error, "Error al eliminar la zona"), "error");
+    } finally {
+      setDeleting(null);
+      setLeaving(null);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-[#F4F7FB] flex items-center justify-center">
-        <p className="text-gray-500 font-medium text-sm animate-pulse">Cargando zonas...</p>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-[#F4F7FB] pb-32">
-      <header className="px-8 pt-8 py-6 flex items-center gap-4">
-        <button
-          onClick={() => navigate("/admin/dashboard")}
-          className="p-3 bg-white rounded-full shadow-sm active:scale-90 transition-transform"
-        >
-          <ArrowLeft size={22} className="text-gray-800" />
-        </button>
-
-        <h2 className="text-2xl font-bold text-black">
-          Eliminar zonas
-        </h2>
-      </header>
-
-      <div className="max-w-4xl mx-auto px-4">
-        <div className="mb-6">
-          <p className="text-sm text-gray-500">
-            Gestiona y elimina zonas registradas en el mapa.
-          </p>
-        </div>
-
-        <div className="flex flex-col">
-          {locations.length === 0 ? (
-            <p className="text-center text-gray-400 text-sm mt-10">
-              No hay zonas activas registradas en el sistema.
-            </p>
-          ) : (
-            locations.map((location) => (
+    <Page>
+      <PageHeader
+        title="Eliminar zonas"
+        subtitle={loading ? "Gestiona las zonas del mapa" : `${locations.length} zonas registradas`}
+        backTo="/admin/dashboard"
+      />
+      <PageContent className="max-w-xl">
+        {loading ? (
+          <LoadingCards label="Cargando zonas…" />
+        ) : locations.length === 0 ? (
+          <EmptyState icon={<MapPinOff size={44} strokeWidth={1.5} />} title="No hay zonas" description="No hay zonas activas registradas en el sistema." />
+        ) : (
+          <div className="space-y-4 stagger">
+            {locations.map((location) => (
               <LocationCard
                 key={location.id}
                 location={location}
-                onDelete={() => handleDelete(location.id)}
+                deleting={deleting === location.id}
+                leaving={leaving === location.id}
+                onDelete={() => handleDelete(location.id, location.name)}
               />
-            ))
-          )}
-        </div>
-      </div>
-    </div>
+            ))}
+          </div>
+        )}
+      </PageContent>
+    </Page>
   );
 }

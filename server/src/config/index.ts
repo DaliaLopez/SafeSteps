@@ -13,3 +13,11 @@ export const DB_NAME = process.env.DB_NAME || 'mydatabase';
 
 export const SUPABASE_URL= process.env.SUPABASE_URL || '';
 export const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+
+// --- Voz en la nube (texto a voz) -------------------------------------------
+// TTS_PROVIDER: 'azure' (recomendado, voces de Colombia) | 'google' | vacío (desactivada)
+export const TTS_PROVIDER = (process.env.TTS_PROVIDER || '').trim().toLowerCase();
+export const TTS_VOICE = (process.env.TTS_VOICE || '').trim();
+export const AZURE_SPEECH_KEY = process.env.AZURE_SPEECH_KEY || '';
+export const AZURE_SPEECH_REGION = process.env.AZURE_SPEECH_REGION || '';
+export const GOOGLE_TTS_API_KEY = process.env.GOOGLE_TTS_API_KEY || '';

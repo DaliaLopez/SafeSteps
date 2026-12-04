@@ -1,97 +1,47 @@
-import {
-  Trash2,
-  MapPin,
-  FileText,
-  PenLine,
-} from "lucide-react";
-
+import { Trash2, MapPin, FileText, Tag } from "lucide-react";
 import type { Location } from "../../services/locations.service";
+import { ZONE_LABELS } from "../../utils/zones";
+import { Button } from "../ui/Button";
+import { cn } from "../../utils/cn";
 
 interface LocationCardProps {
   location: Location;
   onDelete: (id: string) => void;
+  deleting?: boolean;
+  leaving?: boolean;
 }
 
-const LOCATION_LABELS: Record<string, string> = {
-  building: "Edificio",
-  ramp: "Rampa",
-  stairs: "Escaleras",
-  bathroom: "Baño accesible",
-  cafeteria: "Cafetería",
-  elevator: "Ascensor",
-  walkway: "Sendero",
-};
-
-export default function LocationCard({
-  location,
-  onDelete,
-}: LocationCardProps) {
+export default function LocationCard({ location, onDelete, deleting = false, leaving = false }: LocationCardProps) {
   return (
-    <div className="bg-white rounded-2xl px-5 py-5 shadow-[0_8px_24px_rgba(0,0,0,0.04)] mb-5">
-
-      <div className="flex flex-col gap-5">
-
-        <div className="flex items-start gap-3">
-
-          <div className="w-8 h-8 rounded-full bg-[#EEF4FF] flex items-center justify-center shrink-0">
-            <MapPin size={18} className="text-[#296BFF]" />
-          </div>
-
-          <div className="flex flex-col gap-0.5">
-            <span className="text-[#8A94A6] text-[13px] font-medium">
-              Nombre de la zona
-            </span>
-
-            <span className="text-[15px] leading-5 font-semibold text-[#1E293B]">
-              {location.name}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex items-start gap-3">
-
-          <div className="w-8 h-8 rounded-full bg-[#F6EEFF] flex items-center justify-center shrink-0">
-            <PenLine size={18} className="text-[#C026FF]" />
-          </div>
-
-          <div className="flex flex-col gap-0.5">
-            <span className="text-[#8A94A6] text-[13px] font-medium">
-              Tipo de zona
-            </span>
-
-            <span className="text-[14px] leading-5 text-[#364153]">
-              {LOCATION_LABELS[location.type]}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex items-start gap-3">
-
-          <div className="w-8 h-8 rounded-full bg-[#F3F4F6] flex items-center justify-center shrink-0">
-            <FileText size={18} className="text-[#9CA3AF]" />
-          </div>
-
-          <div className="flex flex-col gap-0.5 flex-1">
-            <span className="text-[#8A94A6] text-[13px] font-medium">
-              Descripción
-            </span>
-
-            <p className="text-[14px] leading-5 text-[#4B5563] wrap-break-word">
-              {location.description || "Sin descripción"}
-            </p>
-          </div>
+    <article
+      className={cn(
+        "rounded-3xl border border-line bg-white p-5 shadow-soft transition-all duration-300",
+        leaving ? "pointer-events-none -translate-x-6 scale-95 opacity-0" : "hover:shadow-lift"
+      )}
+    >
+      <div className="flex items-start gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-brand-50 text-brand-500" aria-hidden="true">
+          <MapPin size={20} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-base font-bold leading-tight text-ink">{location.name}</h2>
+          <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-600">
+            <Tag size={12} aria-hidden="true" />
+            {ZONE_LABELS[location.type] ?? location.type}
+          </span>
         </div>
       </div>
 
-      <div className="w-full h-px bg-[#ECECEC] my-5" />
+      <p className="mt-4 flex gap-2 text-sm leading-5 text-ink-soft">
+        <FileText size={16} className="mt-0.5 shrink-0 text-slate-300" aria-hidden="true" />
+        <span className="wrap-break-word">{location.description || "Sin descripción"}</span>
+      </p>
 
-      <button
-        onClick={() => onDelete(location.id)}
-        className="w-full flex items-center justify-center gap-2 bg-red-500 hover:bg-red-600 transition-all text-white font-semibold py-3 rounded-2xl"
-      >
-        <Trash2 size={18} />
-        Eliminar zona
-      </button>
-    </div>
+      <div className="mt-5 border-t border-line pt-4">
+        <Button variant="danger" fullWidth icon={<Trash2 size={18} />} loading={deleting} onClick={() => onDelete(location.id)}>
+          Eliminar zona
+        </Button>
+      </div>
+    </article>
   );
 }

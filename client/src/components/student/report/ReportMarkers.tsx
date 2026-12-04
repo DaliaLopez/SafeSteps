@@ -87,23 +87,28 @@ interface ReportMarkersProps {
 }
 
 export const ReportMarkers = ({ reports }: ReportMarkersProps) => {
-  const visible = reports.filter((r) => r.status === ReportStatus.APPROVED)
+  const visible = reports.filter(
+    (r) =>
+      r.status === ReportStatus.APPROVED &&
+      Number.isFinite(Number(r.latitude)) &&
+      Number.isFinite(Number(r.longitude))
+  )
 
   return (
     <>
       {visible.map((report) => (
         <Marker
           key={report.id}
-          position={[report.latitude, report.longitude]}
-          icon={iconByLevel[report.danger_level]}
+          position={[Number(report.latitude), Number(report.longitude)]}
+          icon={iconByLevel[report.danger_level] ?? mediumIcon}
         >
           <Popup>
             <div style={{ minWidth: 160 }}>
-              <p style={{ fontWeight: 700, marginBottom: 4, color: levelColor[report.danger_level] }}>
-                {levelLabel[report.danger_level]}
+              <p style={{ fontWeight: 700, marginBottom: 4, color: levelColor[report.danger_level] ?? levelColor[DangerLevel.MEDIUM] }}>
+                {levelLabel[report.danger_level] ?? levelLabel[DangerLevel.MEDIUM]}
               </p>
               <p style={{ fontWeight: 600, marginBottom: 2 }}>
-                {PROBLEM_LABELS[report.problem_type]}
+                {PROBLEM_LABELS[report.problem_type] ?? 'Obstáculo'}
               </p>
               <p style={{ fontSize: 12, color: '#6B7280', marginBottom: 4 }}>
                 {report.description}

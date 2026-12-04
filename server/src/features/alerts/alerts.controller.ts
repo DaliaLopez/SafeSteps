@@ -8,20 +8,33 @@ import {
 } from './alerts.service';
 
 // Crear alerta manual (SOLO ADMIN)
-
 export const createAlertController = async (
     req: Request,
     res: Response,
     next: NextFunction
 ) => {
     try {
-        const { location_id, message } = req.body;
+        const { location_id, message, latitude, longitude } = req.body ?? {};
 
-        if (!location_id || !message) {
-            throw Boom.badRequest('Missing fields');
+        if (typeof message !== 'string' || !message.trim()) {
+            throw Boom.badRequest('El mensaje es obligatorio');
         }
 
-        const alert = await createAlertService({ location_id, message });
+        const lat = latitude === undefined ? undefined : Number(latitude);
+        const lng = longitude === undefined ? undefined : Number(longitude);
+        if ((lat !== undefined && !Number.isFinite(lat)) || (lng !== undefined && !Number.isFinite(lng))) {
+            throw Boom.badRequest('Coordenadas inválidas');
+        }
+        if (!location_id && (lat === undefined || lng === undefined)) {
+            throw Boom.badRequest('Indica una zona (location_id) o coordenadas (latitude, longitude)');
+        }
+
+        const alert = await createAlertService({
+            location_id,
+            message: message.trim(),
+            latitude: lat,
+            longitude: lng,
+        });
 
         res.status(201).json(alert);
     } catch (error) {
@@ -29,8 +42,7 @@ export const createAlertController = async (
     }
 };
 
-
-// Obtener alerta por ubicación
+// Obtener la alerta activa más reciente de una zona
 export const getAlertByLocationController = async (
     req: Request,
     res: Response,
@@ -49,7 +61,6 @@ export const getAlertByLocationController = async (
     }
 };
 
-
 // Lista general de alertas activas
 export const getAlertsForAccessibilityController = async (
     _req: Request,
@@ -64,19 +75,18 @@ export const getAlertsForAccessibilityController = async (
     }
 };
 
-
-// Desactivar alerta
+// Desactivar una alerta concreta
 export const deactivateAlertController = async (
     req: Request,
     res: Response,
     next: NextFunction
 ) => {
     try {
-        const { location_id } = req.params;
+        const { id } = req.params;
 
-        if (!location_id) throw Boom.badRequest('Location id is required');
+        if (!id) throw Boom.badRequest('Alert id is required');
 
-        const result = await deactivateAlertService(location_id as string);
+        const result = await deactivateAlertService(id as string);
 
         res.json(result);
     } catch (error) {

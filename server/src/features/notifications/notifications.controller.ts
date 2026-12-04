@@ -5,23 +5,24 @@ import {
     markNotificationDeliveredService,
     getUserNotificationHistoryService,
 } from './notifications.service';
+import { getUserId } from '../../middlewares/authMiddleware';
 
-// Crear notificación
+// Crear notificación (el usuario se toma del token)
 export const createNotificationController = async (
     req: Request,
     res: Response,
     next: NextFunction
 ) => {
     try {
-        const userid = (req as any).user?.id;
-        const { alert_id } = req.body;
+        const userId = getUserId(req);
+        const { alert_id } = req.body ?? {};
 
-        if (!userid || !alert_id) {
+        if (!alert_id) {
             throw Boom.badRequest('Missing fields');
         }
 
         const notification = await createNotificationService({
-            user_id: userid,
+            user_id: userId,
             alert_id,
         });
 
@@ -31,7 +32,7 @@ export const createNotificationController = async (
     }
 };
 
-// Marcar como entregada
+// Marcar como entregada (solo notificaciones propias)
 export const markNotificationDeliveredController = async (
     req: Request,
     res: Response,
@@ -42,7 +43,7 @@ export const markNotificationDeliveredController = async (
 
         if (!id) throw Boom.badRequest('Id is required');
 
-        const notification = await markNotificationDeliveredService(id as string);
+        const notification = await markNotificationDeliveredService(id as string, getUserId(req));
 
         res.json(notification);
     } catch (error) {
@@ -50,21 +51,14 @@ export const markNotificationDeliveredController = async (
     }
 };
 
-// Historial del usuario
+// Historial del usuario autenticado
 export const getUserNotificationHistoryController = async (
     req: Request,
     res: Response,
     next: NextFunction
 ) => {
     try {
-        const userid = (req as any).user?.id;
-
-        if (!userid) {
-            throw Boom.unauthorized('User not authenticated');
-        }
-
-        const history = await getUserNotificationHistoryService(userid);
-
+        const history = await getUserNotificationHistoryService(getUserId(req));
         res.json(history);
     } catch (error) {
         next(error);

@@ -1,45 +1,88 @@
 import type { Request, Response, NextFunction } from 'express';
 import Boom from '@hapi/boom';
 import { supabase } from '../config/supabase';
-import type { AuthUser } from '@supabase/supabase-js';
+import { pool } from '../config/database';
 
-interface AuthenticatedRequest extends Request {
-    user?: AuthUser;
+export type AppRole = 'admin' | 'student' | 'accessibility';
+
+export interface AuthContextUser {
+    id: string;
+    email?: string;
+    role: AppRole;
 }
 
-export const getUserId = (req: AuthenticatedRequest): string => {
-    if (!req.user) {
-        throw Boom.unauthorized('User not authenticated');
+type RequestWithUser = Request & { user?: AuthContextUser };
+
+export const getAuthUser = (req: Request): AuthContextUser => {
+    const user = (req as RequestWithUser).user;
+    if (!user) {
+        throw Boom.unauthorized('Usuario no autenticado');
     }
-    return req.user.id;
+    return user;
+};
+
+export const getUserId = (req: Request): string => getAuthUser(req).id;
+
+/** Lanza 403 si el usuario autenticado no es el dueño del recurso ni admin. */
+export const assertSelfOrAdmin = (req: Request, ownerId: string | undefined) => {
+    const user = getAuthUser(req);
+    if (user.role !== 'admin' && user.id !== ownerId) {
+        throw Boom.forbidden('No tienes permiso para acceder a este recurso');
+    }
 };
 
 export const authMiddleware = async (
-    req: AuthenticatedRequest,
+    req: Request,
     _res: Response,
     next: NextFunction
 ) => {
     try {
-        if (!req.headers.authorization) {
-            throw Boom.unauthorized('Authorization header is missing');
+        const header = req.headers.authorization;
+        if (!header) {
+            throw Boom.unauthorized('Falta el encabezado Authorization');
         }
 
-        const token = req.headers.authorization.split(' ')[1];
-
-        if (!token) {
-            throw Boom.unauthorized('Token is missing');
+        const [scheme, token] = header.split(' ');
+        if (scheme !== 'Bearer' || !token) {
+            throw Boom.unauthorized('Token inválido');
         }
 
-        const userResponse = await supabase.auth.getUser(token);
-
-        if (userResponse.error) {
-            throw Boom.unauthorized(userResponse.error.message);
+        const { data, error } = await supabase.auth.getUser(token);
+        if (error || !data.user) {
+            throw Boom.unauthorized(error?.message ?? 'Token inválido');
         }
 
-        req.user = userResponse.data.user;
+        // El rol vive en la tabla users (no en Supabase Auth).
+        const result = await pool.query<{ role: AppRole }>(
+            `SELECT role FROM users WHERE id = $1`,
+            [data.user.id]
+        );
+        if (result.rows.length === 0) {
+            throw Boom.unauthorized('Usuario no registrado en la base de datos');
+        }
+
+        (req as RequestWithUser).user = {
+            id: data.user.id,
+            email: data.user.email,
+            role: result.rows[0].role,
+        };
 
         next();
     } catch (error) {
         next(error);
     }
 };
+
+export const requireRole =
+    (...roles: AppRole[]) =>
+    (req: Request, _res: Response, next: NextFunction) => {
+        try {
+            const user = getAuthUser(req);
+            if (!roles.includes(user.role)) {
+                throw Boom.forbidden('No tienes permiso para realizar esta acción');
+            }
+            next();
+        } catch (error) {
+            next(error);
+        }
+    };

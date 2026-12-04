@@ -24,8 +24,8 @@ export interface CheckLocationDTO {
     longitude: number;
 }
 
+/** El autor del reporte se toma del token en el backend. */
 export interface CreateReportDTO {
-    user_id: string;
     description: string;
     problem_type: Problem;
     danger_level: DangerLevel;
@@ -40,17 +40,18 @@ export interface ReportDTO {
     description: string;
     problem_type: Problem;
     danger_level: DangerLevel;
-    location: string; 
     status: ReportStatus;
     created_at: string;
-    location_name:string
+    location_name: string;
+    latitude: number;
+    longitude: number;
 }
 
 export interface NotificationDTO {
     id: string;
     user_id: string;
     alert_id: string;
-    message?: string; 
+    message?: string;
     delivered_at: string | null;
     created_at: string;
     notified: boolean;

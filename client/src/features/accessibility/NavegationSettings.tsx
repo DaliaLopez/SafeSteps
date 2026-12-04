@@ -1,93 +1,95 @@
 import { useState, useEffect } from 'react';
-import { ProfileHeader } from '../../components/accessibility/navegation/ProfileHeader';
-import { DistanceSelector } from '../../components/accessibility/navegation/DistanceSelector';
-import { AlertTypeSelector } from '../../components/accessibility/navegation/AlertTypeSelector';
-
+import { ShieldAlert, MapPinned } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-
+import { speak } from '../../services/speech';
+import { Page, PageContent, PageHeader, SectionTitle } from '../../components/ui/Page';
+import { OptionList, type ChoiceOption } from '../../components/ui/Choice';
+import { InlineAlert } from '../../components/ui/Feedback';
 import {
   getAccessibilitySettingsService,
   updateAccessibilitySettingsService
 } from '../../services/accessibility-settings.service';
 
+const DISTANCE_OPTIONS: ChoiceOption<string>[] = [
+  { value: '5 metros', label: '5 metros', description: 'Puede avisar tarde si el GPS es impreciso.' },
+  { value: '10 metros', label: '10 metros', badge: 'Recomendado', description: 'Buen equilibrio para caminar.' },
+  { value: '15 metros', label: '15 metros', description: 'Más tiempo para reaccionar.' },
+  { value: '20 metros', label: '20 metros', description: 'Aviso con mucha antelación.' },
+];
+
+const TYPE_OPTIONS: ChoiceOption<string>[] = [
+  { value: 'Solo riesgo', label: 'Solo peligros', description: 'Obstáculos y peligros reportados.', icon: <ShieldAlert size={20} /> },
+  { value: 'Todas', label: 'Peligros y lugares', description: 'También edificios, baños, rampas y ascensores.', icon: <MapPinned size={20} /> },
+];
+
 export default function NavegationSettings() {
   const { user } = useAuth();
 
-  const [distance, setDistance] = useState('5 metros');
+  const [distance, setDistance] = useState('10 metros');
   const [alertType, setAlertType] = useState('Solo riesgo');
 
-  const speak = (text: string) => {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'es-ES';
-    window.speechSynthesis.speak(utterance);
-  };
-
   useEffect(() => {
-    speak("Configuración de navegación. Selecciona la distancia y el tipo de alertas.");
+    speak('Opciones de navegación: distancia y tipo de alerta.');
   }, []);
 
   useEffect(() => {
-
-    const loadSettings = async () => {
-
-      if (!user?.id) return;
-      try {
-        const settings =
-          await getAccessibilitySettingsService(user.id);
+    if (!user?.id) return;
+    getAccessibilitySettingsService(user.id)
+      .then((settings) => {
         setDistance(settings.alert_distance);
         setAlertType(settings.alert_type);
-      } catch (error) {
-        console.error(error);
-      }
-    };
-    loadSettings();
+      })
+      .catch(console.error);
   }, [user]);
 
   const handleDistanceChange = async (val: string) => {
     setDistance(val);
+    speak(`Te avisaré a ${val}.`);
     if (user?.id) {
-      await updateAccessibilitySettingsService(user.id, {
-        alert_distance: val
-      });
+      await updateAccessibilitySettingsService(user.id, { alert_distance: val }).catch(console.error);
     }
-    speak(`Distancia de alerta configurada a ${val}`);
   };
 
   const handleTypeChange = async (val: string) => {
     setAlertType(val);
+    speak(val === 'Todas' ? 'Avisos de peligros y lugares.' : 'Solo avisos de peligros.');
     if (user?.id) {
-      await updateAccessibilitySettingsService(user.id, {
-        alert_type: val
-      });
+      await updateAccessibilitySettingsService(user.id, { alert_type: val }).catch(console.error);
     }
-    speak(`Tipo de alerta configurado a: ${val}`);
   };
 
   return (
-    <div className="min-h-screen pb-20">
-      <ProfileHeader title="Navegación" />
-
-      <main className="max-w-md mx-auto px-8 space-y-10 mb-8">
-
-        <div onFocus={() => speak("Sección distancia de alerta")}>
-          <DistanceSelector
-            selected={distance}
-            onSelect={handleDistanceChange}
+    <Page>
+      <PageHeader title="Navegación" backTo="/accessibility/profile" />
+      <PageContent>
+        <section className="space-y-3">
+          <SectionTitle hint="El GPS del celular tiene un margen de error de 5 a 10 metros, así que distancias muy cortas pueden avisar tarde.">
+            Avisarme antes de llegar a
+          </SectionTitle>
+          <OptionList
+            label="Distancia de alerta"
+            options={DISTANCE_OPTIONS}
+            value={distance}
+            onChange={handleDistanceChange}
+            onOptionFocus={(o) => speak(o.label)}
           />
-        </div>
+        </section>
 
-        <div onFocus={() => speak("Sección tipo de alerta")}>
-          <AlertTypeSelector
-            selected={alertType}
-            onSelect={handleTypeChange}
+        <section className="space-y-3">
+          <SectionTitle>Tipo de alerta</SectionTitle>
+          <OptionList
+            label="Tipo de alerta"
+            options={TYPE_OPTIONS}
+            value={alertType}
+            onChange={handleTypeChange}
+            onOptionFocus={(o) => speak(o.label)}
           />
-        </div>
+        </section>
 
-        <p className="text-center text-gray-400 text-xs mt-12">
-          Estas configuraciones afectan cómo recibes las notificaciones durante tu recorrido por el campus.
-        </p>
-      </main>
-    </div>
+        <InlineAlert tone="info">
+          Si la señal GPS es débil, las alertas se pausan para no avisarte cuando estás lejos del obstáculo.
+        </InlineAlert>
+      </PageContent>
+    </Page>
   );
 }

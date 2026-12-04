@@ -1,87 +1,35 @@
+import { Accessibility, ArrowUpDown, Bath, Building2, Footprints, Route, UtensilsCrossed } from "lucide-react";
 import { LocationType } from "../../types/accessibility.types";
+import { ZONE_LABELS } from "../../utils/zones";
+import { OptionList, type ChoiceOption } from "../ui/Choice";
+import { SectionTitle } from "../ui/Page";
 
 interface LocationTypeSelectorProps {
   selectedType: LocationType | null;
   onSelect: (type: LocationType) => void;
 }
 
-const locationOptions = [
-  {
-    value: LocationType.BUILDING,
-    label: "Edificio",
-    icon: "🏢",
-  },
-  {
-    value: LocationType.RAMP,
-    label: "Rampa",
-    icon: "♿",
-  },
-  {
-    value: LocationType.STAIRS,
-    label: "Escaleras",
-    icon: "🪜",
-  },
-  {
-    value: LocationType.BATHROOM,
-    label: "Baño",
-    icon: "🚻",
-  },
-  {
-    value: LocationType.CAFETERIA,
-    label: "Cafetería",
-    icon: "🍽️",
-  },
-  {
-    value: LocationType.ELEVATOR,
-    label: "Ascensor",
-    icon: "🛗",
-  },
-  {
-    value: LocationType.WALKWAY,
-    label: "Sendero",
-    icon: "🛣️",
-  },
-];
+const ICONS: Record<LocationType, React.ReactNode> = {
+  [LocationType.BUILDING]: <Building2 size={28} />,
+  [LocationType.RAMP]: <Accessibility size={28} />,
+  [LocationType.STAIRS]: <Footprints size={28} />,
+  [LocationType.BATHROOM]: <Bath size={28} />,
+  [LocationType.CAFETERIA]: <UtensilsCrossed size={28} />,
+  [LocationType.ELEVATOR]: <ArrowUpDown size={28} />,
+  [LocationType.WALKWAY]: <Route size={28} />,
+};
 
-export default function LocationTypeSelector({
-  selectedType,
-  onSelect,
-}: LocationTypeSelectorProps) {
+const OPTIONS: ChoiceOption<LocationType>[] = Object.values(LocationType).map((value) => ({
+  value,
+  label: ZONE_LABELS[value] ?? value,
+  icon: ICONS[value],
+}));
+
+export default function LocationTypeSelector({ selectedType, onSelect }: LocationTypeSelectorProps) {
   return (
-    <div className="w-full">
-      <h2 className="text-lg font-semibold text-gray-800 mb-3">
-        Tipo de zona
-      </h2>
-
-      <div className="grid grid-cols-2 gap-3">
-        {locationOptions.map((option) => {
-          const isSelected = selectedType === option.value;
-
-          return (
-            <button
-              key={option.value}
-              type="button"
-              onClick={() => onSelect(option.value)}
-              className={`
-                flex flex-col items-center justify-center
-                rounded-3xl p-4 transition-all border-2
-                shadow-sm active:scale-95
-                ${
-                  isSelected
-                    ? "bg-blue-600 border-blue-700 text-white"
-                    : "bg-white border-gray-200 text-gray-700 hover:border-blue-300"
-                }
-              `}
-            >
-              <span className="text-3xl mb-2">{option.icon}</span>
-
-              <span className="font-medium text-sm text-center">
-                {option.label}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
+    <section className="space-y-3">
+      <SectionTitle>Tipo de zona</SectionTitle>
+      <OptionList label="Tipo de zona" options={OPTIONS} value={selectedType} onChange={onSelect} columns={2} />
+    </section>
   );
 }
