@@ -11,7 +11,7 @@ export default function NavbarAlert({ onRepeat }: Props) {
     const navigate = useNavigate();
 
     return (
-        <BottomNav label="Acciones de la alerta">
+        <BottomNav label="Acciones de la alerta" className="md:mx-auto md:mb-8 md:max-w-md">
             <NavAction large label="Repetir información" icon={<Volume2 size={22} />} onClick={() => onRepeat?.()} />
             <NavAction
                 large

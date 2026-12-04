@@ -40,17 +40,18 @@ export default function DeleteZonePage() {
   return (
     <Page>
       <PageHeader
+        className="lg:max-w-5xl"
         title="Eliminar zonas"
         subtitle={loading ? "Gestiona las zonas del mapa" : `${locations.length} zonas registradas`}
         backTo="/admin/dashboard"
       />
-      <PageContent className="max-w-xl">
+      <PageContent className="lg:max-w-5xl">
         {loading ? (
           <LoadingCards label="Cargando zonas…" />
         ) : locations.length === 0 ? (
           <EmptyState icon={<MapPinOff size={44} strokeWidth={1.5} />} title="No hay zonas" description="No hay zonas activas registradas en el sistema." />
         ) : (
-          <div className="space-y-4 stagger">
+          <div className="grid gap-4 stagger lg:grid-cols-2 lg:items-start">
             {locations.map((location) => (
               <LocationCard
                 key={location.id}

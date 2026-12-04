@@ -77,7 +77,7 @@ export const LocationSelector = ({ onSelect, locationName, onLocationNameChange 
                         ? `Precisión GPS: ±${Math.round(position.accuracy)} m. También puedes tocar el mapa en el punto exacto.`
                         : `Señal GPS débil (±${Math.round(position.accuracy)} m). Toca el mapa en el punto exacto del problema.`}
             </p>
-            <div className="relative mb-3 h-60 overflow-hidden rounded-2xl ring-1 ring-line">
+            <div className="relative mb-3 h-60 overflow-hidden rounded-2xl ring-1 ring-line md:h-80 lg:h-[clamp(14rem,calc(100dvh-24rem),26rem)]">
                 <MapContainer center={CAMPUS_CENTER} zoom={18} maxZoom={20} className="h-full w-full">
                     <TileLayer
                         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"

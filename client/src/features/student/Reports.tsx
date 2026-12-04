@@ -46,6 +46,7 @@ export default function Reports() {
   return (
     <Page>
       <PageHeader
+        className="lg:max-w-5xl"
         title="Mis reportes"
         subtitle={loading ? undefined : `${reports.length} en total`}
         backTo="/student/dashboard"
@@ -61,19 +62,21 @@ export default function Reports() {
         }
       />
 
-      <PageContent>
-        <StatusFilters activeTab={activeTab} onTabChange={setActiveTab} />
+      <PageContent className="lg:max-w-5xl">
+        <div className="lg:max-w-md">
+          <StatusFilters activeTab={activeTab} onTabChange={setActiveTab} />
+        </div>
 
         {loading ? (
           <LoadingCards label="Sincronizando reportes…" />
         ) : filteredReports.length > 0 ? (
-          <div key={activeTab} className="space-y-4 stagger">
+          <div key={activeTab} className="grid gap-4 stagger lg:grid-cols-2 lg:items-start">
             {filteredReports.map((report) => (
               <ReportCard key={report.id} report={report} />
             ))}
           </div>
         ) : (
-          <div key={activeTab}>
+          <div key={activeTab} className="mx-auto max-w-md">
             <EmptyState
               icon={<FileText size={44} strokeWidth={1.5} />}
               title="Sin reportes aquí"

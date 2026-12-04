@@ -60,17 +60,18 @@ export default function PendingReportsPage() {
   return (
     <Page>
       <PageHeader
+        className="lg:max-w-5xl"
         title="Reportes pendientes"
         subtitle={loading ? undefined : reports.length === 1 ? '1 por revisar' : `${reports.length} por revisar`}
         backTo="/admin/dashboard"
       />
-      <PageContent className="max-w-xl">
+      <PageContent className="lg:max-w-5xl">
         {loading ? (
           <LoadingCards />
         ) : reports.length === 0 ? (
           <EmptyState tone="success" icon={<PartyPopper size={44} />} title="Todo al día" description="Todos los reportes han sido revisados." />
         ) : (
-          <div className="space-y-4 stagger">
+          <div className="grid gap-4 stagger lg:grid-cols-2 lg:items-start">
             {reports.map((report) => (
               <ReportCard
                 key={report.id}
