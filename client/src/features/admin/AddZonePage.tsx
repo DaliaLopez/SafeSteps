@@ -67,11 +67,11 @@ export default function AddZonePage() {
 
   return (
     <Page>
-      <PageHeader title="Agregar zona" subtitle="Dibuja el área en el mapa" />
+      <PageHeader className="lg:max-w-6xl" title="Agregar zona" subtitle="Dibuja el área en el mapa" />
 
-      <PageContent>
-        <Card padded={false} className="overflow-hidden p-3">
-          <div className="relative h-96 w-full overflow-hidden rounded-[22px]">
+      <PageContent className="lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-6 lg:space-y-0">
+        <Card padded={false} className="overflow-hidden p-3 lg:sticky lg:top-6">
+          <div className="relative h-96 w-full overflow-hidden rounded-[22px] md:h-[28rem] lg:h-[calc(100dvh-13rem)]">
             <MapContainer
               center={CAMPUS_CENTER}
               zoom={18}
@@ -142,6 +142,7 @@ export default function AddZonePage() {
           </p>
         </Card>
 
+        <div className="space-y-6">
         {showMapSuccessNotice && (
           <InlineAlert tone="success" title={`¡Zona delimitada! (${boundaryPoints.length} puntos)`}>
             Completa el nombre y el tipo de zona para registrarla.
@@ -183,6 +184,7 @@ export default function AddZonePage() {
         >
           {isSaving ? "Guardando zona…" : boundaryPoints.length < 3 ? "Primero dibuja la zona en el mapa" : "Registrar zona"}
         </Button>
+        </div>
       </PageContent>
     </Page>
   );

@@ -213,3 +213,9 @@
 /* Los controles del mapa no quedan debajo del encabezado ni de la barra inferior */
 .safesteps-map .leaflet-top { top: var(--map-top-inset, 0px); }
 .safesteps-map .leaflet-bottom { bottom: var(--map-bottom-inset, 0px); }
+
+/* Computador/tablet: el mapa ya no queda tapado, los controles van a ras del borde */
+@media (min-width: 768px) {
+  .safesteps-map .leaflet-top { top: 0; }
+  .safesteps-map .leaflet-bottom { bottom: 0; }
+}

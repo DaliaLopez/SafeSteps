@@ -17,6 +17,7 @@ import { problemLabel } from '../../utils/alertMessages';
 import { spokenDistance } from '../../utils/geo';
 import { speak } from '../../services/speech';
 import { CAMPUS_CENTER } from '../../utils/campus';
+import { MapLegend } from '../../components/map/MapLegend';
 import { cn } from '../../utils/cn';
 
 const LEVEL_TONE: Record<string, string> = {
@@ -89,6 +90,7 @@ export default function NavegationDashboard() {
                     <ReportMarkers reports={reports} />
                 </MapView>
             }
+            aside={<MapLegend alertCount={alerts.length} />}
             nav={<NavbarNavegation onRepeat={repeatNavegationInfo} />}
         />
     );

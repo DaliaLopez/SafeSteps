@@ -8,6 +8,7 @@ import { getApprovedReportsService } from '../../services/admin.service'
 import type { ReportDTO } from '../../types/admin.types'
 import useSupabase from '../../hooks/useSupabase'
 import { CAMPUS_CENTER } from '../../utils/campus'
+import { MapLegend } from '../../components/map/MapLegend'
 
 export default function DashboardPage() {
   const [reports, setReports] = useState<ReportDTO[]>([])
@@ -40,6 +41,7 @@ export default function DashboardPage() {
           <ReportMarkers reports={reports} />
         </MapView>
       }
+      aside={<MapLegend alertCount={reports.length} />}
       nav={<NavbarAdmin />}
     />
   )

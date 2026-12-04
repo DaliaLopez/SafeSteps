@@ -51,14 +51,14 @@ export default function AlertsPage() {
 
   return (
     <Page>
-      <PageHeader title="Alertas activas" subtitle="Gestiona las alertas del mapa" backTo="/admin/dashboard" />
-      <PageContent className="max-w-xl">
+      <PageHeader className="lg:max-w-5xl" title="Alertas activas" subtitle="Gestiona las alertas del mapa" backTo="/admin/dashboard" />
+      <PageContent className="lg:max-w-5xl">
         {loading ? (
           <LoadingCards />
         ) : reports.length === 0 ? (
           <EmptyState tone="success" icon={<ShieldCheck size={44} />} title="Sin alertas activas" description="No hay obstáculos reportados en el mapa." />
         ) : (
-          <div className="space-y-4 stagger">
+          <div className="grid gap-4 stagger lg:grid-cols-2 lg:items-start">
             {reports.map((report) => (
               <ReportCard
                 key={report.id}

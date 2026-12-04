@@ -11,6 +11,7 @@ import useSupabase from '../../hooks/useSupabase';
 import { useAccessibilitySettings } from '../../hooks/useAccessibilitySettings';
 import { speak } from '../../services/speech';
 import { CAMPUS_CENTER } from '../../utils/campus';
+import { MapLegend } from '../../components/map/MapLegend';
 
 export default function AccessibilityDashboard() {
     const { user } = useAuth();
@@ -63,6 +64,7 @@ export default function AccessibilityDashboard() {
             }
             mapLabel="Mapa de la universidad"
             onMapFocus={() => speak('Mapa de la universidad')}
+            aside={<MapLegend alertCount={reports.length} />}
             nav={<NavbarAccessibility onRepeat={repeatDashboardInfo} />}
         />
     );
